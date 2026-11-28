@@ -1158,6 +1158,9 @@
     if (entry.view === 'marketBuForm') return L("E'lon berish",'Подать объявление');
     if (entry.view === 'marketBuMy') return L("Mening e'lonlarim",'Мои объявления');
     if (entry.view === 'foyd') return L('Foydali ilovalar','Полезные приложения');
+    if (entry.view === 'servis') return L('Servis markazlari','Сервис-центры');
+    if (entry.view === 'servisMy') return L('Mening markazlarim','Мои центры');
+    if (entry.view === 'servisForm') return L('Servis markazi','Сервис-центр');
     if (entry.view === 'marketCats') return L('Ehtiyot qismlar','Запчасти');
     if (entry.view === 'marketParts') { var mc = catById(entry.cat); return mc ? pick(mc, 'name') : ''; }
     if (entry.view === 'marketPart') return null;
@@ -5875,6 +5878,8 @@
         action:function(el){ pzOpen('hubP', el, function(){ push({ view:'hubProfil' }); }); } },
       { pal:'g-lime', icon:'🏠', title:L('Uskunalarim','Моя техника'), sub:L('Narx, maslahat va qo\'llanma','Цены, советы и руководство'), brand:L('Uy pasporti','Паспорт дома'),
         action:function(el){ pzOpen('hubK', el, function(){ push({ view:'hubUskuna' }); }); } },
+      { pal:'g-sky', wide:true, icon:'🏢', title:L('Servis markazlari','Сервис-центры'), sub:L("Butun O'zbekiston bo'ylab servis markazlari va filiallari — manzil va telefon",'Сервис-центры и филиалы по всему Узбекистану — адрес и телефон'),
+        badge:'🆕 ' + L('YANGI','НОВОЕ'), cta:'🏢 ' + L('Ochish','Открыть') + ' ›', brand:L('Servis','Сервис'), action:function(el){ svOpen(); } },
       { pal:'g-teal', wide:true, icon:'🧩', title:L('Foydali ilovalar','Полезные приложения'), sub:L('Texnika bo\'yicha kerakli ilovalar — bir joyda','Нужные приложения по технике — в одном месте'),
         cta:'🧩 ' + L('Ochish','Открыть') + ' ›', brand:L('Ilovalar','Приложения'), action:function(el){ foydOpen(); } },
       { pal:'g-fire', wide:true, icon:'🏆', title:L('Biz haqimizda','О нас'), sub:L("Biz haqimizda · Bog'lanish · Taklif va e'tirozlar",'О нас · Связь · Предложения и претензии'),
@@ -9427,6 +9432,9 @@
     else if (entry.view === 'marketBuForm') renderBuForm();
     else if (entry.view === 'marketBuMy') renderBuMy();
     else if (entry.view === 'foyd') renderFoyd();
+    else if (entry.view === 'servis') renderServis();
+    else if (entry.view === 'servisMy') renderServisMy();
+    else if (entry.view === 'servisForm') renderServisForm();
     else if (entry.view === 'marketCats') renderMarketCats();
     else if (entry.view === 'marketParts') renderMarketParts(entry);
     else if (entry.view === 'marketPart') renderMarketPart(entry);
@@ -11108,6 +11116,420 @@
         });
       });
     }).catch(function(){ list.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + t().orderErrGeneric + '</div>'; });
+  }
+
+  // ============================================================
+  //  SERVIS MARKAZLARI — markaz (tashkilot) → O'zbekiston bo'ylab filiallar (ofislar)
+  //  Telefon qoidasi: filialning o'z raqami bo'lsa — o'sha, bo'lmasa markazning umumiy (yagona) raqami.
+  //  Ro'yxatdan o'tish: mini app (admin tasdiqlaydi) yoki admin paneldan (Ustolar → Servis markazlari).
+  // ============================================================
+  state.sv = { meta:null, f:{ viloyat:'', tuman:'', xizmat:'', q:'' }, data:null, my:null, form:null, exp:{} };
+  var svRt = 0, svTimer = null, SV_MAX_FIL = 80;
+
+  function svInjectCss(){
+    if (document.getElementById('svCss')) return;
+    var st = document.createElement('style'); st.id = 'svCss';
+    st.textContent = [
+      '.sv-card{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:22px;background:rgba(255,255,255,.07);border:1px solid var(--border,rgba(255,255,255,.14));box-shadow:0 8px 26px rgba(0,0,0,.2)}',
+      '.sv-head{display:flex;gap:14px;align-items:center}',
+      '.sv-logo{flex:0 0 64px;width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,#38bdf8,#0b6fa4) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 5px 14px rgba(0,0,0,.28)}',
+      '.sv-inf{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}',
+      '.sv-nm{font-size:18.5px;font-weight:800;line-height:1.2;word-break:break-word}',
+      '.sv-tags{display:flex;flex-wrap:wrap;gap:5px}',
+      '.sv-tag{padding:3px 9px;border-radius:11px;background:rgba(255,255,255,.1);font-size:12px;font-weight:700}',
+      '.sv-ds{font-size:14.5px;line-height:1.45;opacity:.9;white-space:pre-line;word-break:break-word}',
+      '.sv-brs{display:flex;flex-direction:column;gap:10px}',
+      '.sv-br{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:16px;background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.08)}',
+      '.sv-ad{font-size:15px;font-weight:700;line-height:1.35;word-break:break-word}',
+      '.sv-mo,.sv-tm{font-size:13px;opacity:.75}',
+      '.sv-bt{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}',
+      '.sv-call,.sv-dir,.sv-tgb{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 14px;border-radius:13px;font-size:14px;font-weight:800;text-decoration:none;border:0;cursor:pointer}',
+      '.sv-call{color:#06231a;background:linear-gradient(135deg,#19e6a0,#0aa37a)}',
+      '.sv-dir{color:inherit;background:rgba(255,255,255,.12)}',
+      '.sv-tgb{color:#fff;background:#229ed9}',
+      '.sv-more{padding:10px;border-radius:12px;border:1px dashed var(--border,rgba(255,255,255,.25));background:transparent;color:inherit;font-size:13.5px;font-weight:700}',
+      '.sv-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 4px}',
+      '.sv-seg button{padding:11px 8px;border-radius:13px;border:1.5px solid var(--border,rgba(255,255,255,.18));background:rgba(255,255,255,.06);color:inherit;font-size:13px;font-weight:700;line-height:1.3}',
+      '.sv-seg button.on{border-color:#19e6a0;background:rgba(25,230,160,.15)}',
+      '.sv-chips{display:flex;flex-wrap:wrap;gap:7px}',
+      '.sv-chip{padding:8px 12px;border-radius:14px;border:1.5px solid var(--border,rgba(255,255,255,.18));background:rgba(255,255,255,.06);color:inherit;font-size:13px;font-weight:700}',
+      '.sv-chip.on{border-color:#19e6a0;background:rgba(25,230,160,.15)}',
+      '.sv-fil{padding:14px;margin:12px 0;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid var(--border,rgba(255,255,255,.14))}',
+      '.sv-fil-h{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:15px;margin-bottom:2px}',
+      '.sv-rm{padding:6px 10px;border-radius:10px;border:1px solid rgba(255,90,90,.5);background:transparent;color:#ff7a7a;font-size:12px}',
+      '.sv-loc{width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1.5px dashed #19e6a0;background:transparent;color:inherit;font-size:14px;font-weight:700}',
+      '.sv-loc.ok{border-style:solid;background:rgba(25,230,160,.12)}',
+      '.sv-addf{width:100%;padding:13px;border-radius:14px;border:1.5px solid #19e6a0;background:transparent;color:#19e6a0;font-size:15px;font-weight:800;margin:4px 0 8px}',
+      '.sv-lg{display:flex;align-items:center;gap:12px;margin-top:4px}',
+      '.sv-lgp{flex:0 0 72px;width:72px;height:72px;border-radius:18px;background:rgba(255,255,255,.07) center/cover no-repeat;border:1px dashed var(--border,rgba(255,255,255,.25));display:flex;align-items:center;justify-content:center;font-size:30px}',
+      '.sv-st{display:inline-block;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:9px}',
+      '.sv-st.pending{background:rgba(255,200,61,.18);color:#ffc83d}',
+      '.sv-st.active{background:rgba(25,230,160,.18);color:#19e6a0}',
+      '.sv-st.rejected,.sv-st.blocked{background:rgba(255,90,90,.18);color:#ff7a7a}',
+      '.sv-my{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid var(--border,rgba(255,255,255,.14))}',
+      '.sv-my-b{display:flex;gap:8px;flex-wrap:wrap}',
+      '.sv-my-b button{padding:9px 14px;border-radius:11px;border:1px solid var(--border,rgba(255,255,255,.25));background:rgba(255,255,255,.08);color:inherit;font-size:13px;font-weight:700}',
+      '.sv-my-b button.del{border-color:rgba(255,90,90,.5);color:#ff7a7a;background:transparent}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function svStrip(v){ return String(v || '').replace(/^[^A-Za-z\u0400-\u04FF]+/, ''); }
+  function svDigits(s){ return String(s || '').replace(/\D/g, ''); }
+  function svFmtTel(t){
+    var d = svDigits(t);
+    if (d.length === 12 && d.indexOf('998') === 0) return '+998 ' + d.slice(3, 5) + ' ' + d.slice(5, 8) + ' ' + d.slice(8, 10) + ' ' + d.slice(10);
+    return t;
+  }
+  function svNormTel(v){ return String(v || '').replace(/^\s*\+?\s*998[\s-]*\+?\s*998/, '+998'); }  // «+998 +998 ...» takrorini olib tashlaydi
+  function svTels(s){ return String(s || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean); }
+  function svMeta(cb){
+    if (state.sv.meta) { cb(state.sv.meta); return; }
+    apiGet('/api/public/profile/meta').then(function(r){
+      state.sv.meta = { viloyatlar:(r && r.viloyatlar) || [], tumanlar:(r && r.tumanlar) || {}, xizmatlar:(r && r.xizmatlar) || [] };
+      cb(state.sv.meta);
+    }).catch(function(){ cb({ viloyatlar:[], tumanlar:{}, xizmatlar:[] }); });
+  }
+  function svOptions(list, sel, emptyLabel, counts){
+    var o = '<option value="">' + emptyLabel + '</option>';
+    list.forEach(function(v){
+      var c = counts && counts[v] ? ' (' + counts[v] + ')' : '';
+      o += '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(v + c) + '</option>';
+    });
+    return o;
+  }
+  function svTumanList(vil){ var m = state.sv.meta; return (m && m.tumanlar && m.tumanlar[vil]) || []; }
+  function svLogoUrl(m){ return API_BASE + '/api/public/servis/logo?id=' + m.id + '&v=' + (m.logo_v || 0); }
+  function svOpenUrl(url){
+    try { if (tg && tg.openLink) { tg.openLink(url); return; } } catch(e){}
+    window.open(url, '_blank');
+  }
+  function svDirUrl(f){
+    if (f.lat != null && f.lon != null) return 'https://www.google.com/maps/search/?api=1&query=' + f.lat + ',' + f.lon;
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([svStrip(f.viloyat), f.tuman, f.manzil].filter(Boolean).join(', '));
+  }
+
+  function svOpen(){
+    svInjectCss(); buInjectCss();
+    state.sv.data = null; state.sv.exp = {};
+    push({ view:'servis' });
+  }
+
+  // ---------- Ro'yxat (hamma ko'radi) ----------
+  function renderServis(){
+    svInjectCss(); buInjectCss();
+    var S = state.sv;
+    mainView.innerHTML =
+      '<div class="view mk-view"><div class="bu-top"><div class="mk-title">🏢 ' + L('Servis markazlari','Сервис-центры') + '</div>' +
+      '<div class="bu-acts"><button type="button" class="bu-my" id="svMy">📋 ' + L('Mening markazlarim','Мои центры') + '</button>' +
+      '<button type="button" class="bu-plus" id="svAdd" aria-label="add">＋</button></div></div>' +
+      '<div class="bu-filter"><select class="bu-sel" id="svVil"></select><select class="bu-sel" id="svTum"></select>' +
+      '<select class="bu-sel full" id="svXiz"></select>' +
+      '<input class="bu-in full" id="svQ" maxlength="60" placeholder="' + esc(L('Nom yoki manzil bo\'yicha qidirish','Поиск по названию или адресу')) + '" value="' + esc(S.f.q) + '"></div>' +
+      '<div class="bu-count" id="svCnt"></div><div class="bu-list" id="svList"><div class="mk-skel"></div><div class="mk-skel"></div></div></div>';
+    var $ = function(id){ return document.getElementById(id); };
+    function fillSelects(counts){
+      var meta = S.meta || { viloyatlar:[], xizmatlar:[] };
+      $('svVil').innerHTML = svOptions(meta.viloyatlar, S.f.viloyat, L('Barcha viloyatlar','Все регионы'), counts);
+      $('svTum').innerHTML = svOptions(S.f.viloyat ? svTumanList(S.f.viloyat) : [], S.f.tuman, L('Barcha tumanlar','Все районы'));
+      $('svTum').disabled = !S.f.viloyat;
+      $('svXiz').innerHTML = svOptions(meta.xizmatlar, S.f.xizmat, L('Barcha xizmat turlari','Все виды услуг'));
+    }
+    fillSelects(null);
+    svMeta(function(){ if (state.stack[state.stack.length-1].view === 'servis') fillSelects(S.counts); });
+    $('svVil').addEventListener('change', function(){ S.f.viloyat = this.value; S.f.tuman = ''; fillSelects(S.counts); svLoad(); });
+    $('svTum').addEventListener('change', function(){ S.f.tuman = this.value; svLoad(); });
+    $('svXiz').addEventListener('change', function(){ S.f.xizmat = this.value; svLoad(); });
+    $('svQ').addEventListener('input', function(){
+      S.f.q = this.value; clearTimeout(svTimer); svTimer = setTimeout(svLoad, 350);
+    });
+    $('svAdd').addEventListener('click', function(){ haptic('select'); svNewForm(); });
+    $('svMy').addEventListener('click', function(){ haptic('select'); S.my = null; push({ view:'servisMy' }); });
+    $('svList').addEventListener('click', function(e){
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b || !S.data) return;
+      var mi = parseInt(b.getAttribute('data-mi'), 10), m = S.data.items[mi];
+      if (!m) return;
+      if (b.hasAttribute('data-more')) { haptic('tap'); S.exp[m.id] = true; svPaintList(); return; }
+      if (b.hasAttribute('data-tg')) { haptic('tap'); var u = 'https://t.me/' + m.telegram; try { if (tg && tg.openTelegramLink) { tg.openTelegramLink(u); return; } } catch(x){} svOpenUrl(u); return; }
+      if (b.hasAttribute('data-dir')) { var f = m.filiallar[parseInt(b.getAttribute('data-fi'), 10)]; if (f) { haptic('select'); svOpenUrl(svDirUrl(f)); } }
+    });
+    svLoad();
+  }
+
+  function svLoad(){
+    var S = state.sv, box = document.getElementById('svList');
+    if (!box) return;
+    var rt = ++svRt;
+    var qs = '?viloyat=' + encodeURIComponent(S.f.viloyat) + '&tuman=' + encodeURIComponent(S.f.tuman) +
+             '&xizmat=' + encodeURIComponent(S.f.xizmat) + '&q=' + encodeURIComponent(S.f.q.trim());
+    (API_BASE ? apiGet('/api/public/servis' + qs) : Promise.reject(new Error('NO_API'))).then(function(r){
+      if (rt !== svRt || state.stack[state.stack.length-1].view !== 'servis') return;
+      if (!r || !r.ok) throw new Error('bad');
+      S.data = r; S.err = '';
+      if (!S.counts || !S.f.viloyat) S.counts = r.viloyat_soni || {};
+      var v = document.getElementById('svVil');
+      if (v && S.meta) v.innerHTML = svOptions(S.meta.viloyatlar, S.f.viloyat, L('Barcha viloyatlar','Все регионы'), S.counts);
+      svPaintList();
+    }).catch(function(){
+      if (rt !== svRt || state.stack[state.stack.length-1].view !== 'servis') return;
+      box.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + L("Internetni tekshirib, qayta urinib ko'ring",'Проверьте интернет и повторите') + '</div>';
+    });
+  }
+
+  function svCardHTML(m, mi){
+    var S = state.sv, SHOW = 3;
+    var logo = m.has_logo ? '<span class="sv-logo" style="background-image:url(\'' + esc(svLogoUrl(m)) + '\')"></span>' : '<span class="sv-logo">🏢</span>';
+    var tags = (m.xizmatlar_list || []).map(function(x){ return '<span class="sv-tag">' + esc(x) + '</span>'; }).join('');
+    var fl = m.filiallar, shown = S.exp[m.id] ? fl : fl.slice(0, SHOW);
+    var brs = shown.map(function(f, fi){
+      var tels = svTels(f.tel).map(function(t){
+        return '<a class="sv-call" href="tel:' + esc(t.replace(/[^\d+]/g, '')) + '">📞 ' + esc(svFmtTel(t)) + '</a>';
+      }).join('');
+      return '<div class="sv-br"><div class="sv-ad">📍 ' + esc([svStrip(f.viloyat), f.tuman].filter(Boolean).join(', ') + ' — ' + f.manzil) + '</div>' +
+        (f.moljal ? '<div class="sv-mo">🧭 ' + esc(f.moljal) + '</div>' : '') +
+        (f.ish_vaqti ? '<div class="sv-tm">🕐 ' + esc(f.ish_vaqti) + '</div>' : '') +
+        '<div class="sv-bt">' + tels + '<button type="button" class="sv-dir" data-dir data-mi="' + mi + '" data-fi="' + fi + '">🗺 ' + L("Yo'nalish","Маршрут") + '</button></div></div>';
+    }).join('');
+    var more = (!S.exp[m.id] && fl.length > SHOW) ? '<button type="button" class="sv-more" data-more data-mi="' + mi + '">' + L('Yana ','Ещё ') + (fl.length - SHOW) + L(" ta filial ▾",' филиалов ▾') + '</button>' : '';
+    var jami = (m.filial_jami && m.filial_jami > fl.length) ? '<div class="sv-mo">' + L('Jami filiallar: ','Всего филиалов: ') + m.filial_jami + '</div>' : '';
+    return '<div class="sv-card"><div class="sv-head">' + logo + '<div class="sv-inf"><div class="sv-nm">' + esc(m.nomi) + '</div>' + (tags ? '<div class="sv-tags">' + tags + '</div>' : '') + '</div></div>' +
+      (m.tavsif ? '<div class="sv-ds">' + esc(m.tavsif) + '</div>' : '') + jami +
+      '<div class="sv-brs">' + brs + more + '</div>' +
+      (m.telegram ? '<div class="sv-bt"><button type="button" class="sv-tgb" data-tg data-mi="' + mi + '">✈️ Telegram</button></div>' : '') + '</div>';
+  }
+
+  function svPaintList(){
+    var S = state.sv, box = document.getElementById('svList'), cnt = document.getElementById('svCnt');
+    if (!box || !S.data) return;
+    var items = S.data.items || [];
+    if (cnt) cnt.textContent = items.length ? (L('Servis markazlari: ','Сервис-центров: ') + items.length) : '';
+    if (!items.length) {
+      box.innerHTML = '<div class="bu-empty"><b>🏢</b>' + L("Hozircha bu hududda servis markazi yo'q. Birinchi bo'lib o'z markazingizni qo'shing — yuqoridagi ＋ tugmasi.",'Пока в этом регионе нет сервис-центров. Добавьте свой — кнопка ＋ выше.') + '</div>';
+      return;
+    }
+    box.innerHTML = items.map(svCardHTML).join('');
+  }
+
+  // ---------- Mening markazlarim ----------
+  function renderServisMy(){
+    svInjectCss(); buInjectCss();
+    mainView.innerHTML = '<div class="view mk-view"><div class="mk-title">📋 ' + L('Mening markazlarim','Мои центры') + '</div>' +
+      '<div class="bu-list" id="svMyList"><div class="mk-skel"></div></div>' +
+      '<button type="button" class="btn-primary bu-send" id="svMyAdd">＋ ' + L("Yangi servis markazi qo'shish",'Добавить сервис-центр') + '</button></div>';
+    document.getElementById('svMyAdd').addEventListener('click', function(){ haptic('select'); svNewForm(); });
+    var list = document.getElementById('svMyList');
+    if (!getInitData()) { list.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + L("Ilovani Telegram ichidan oching.",'Откройте приложение внутри Telegram.') + '</div>'; return; }
+    apiPost('/api/public/servis/my', { init_data:getInitData() }).then(function(res){
+      if (state.stack[state.stack.length-1].view !== 'servisMy') return;
+      var items = (res.data && res.data.items) || [];
+      state.sv.my = items;
+      if (!items.length) { list.innerHTML = '<div class="bu-empty"><b>📭</b>' + L("Sizda hali servis markazi yo'q.",'У вас пока нет сервис-центров.') + '</div>'; return; }
+      var lab = { pending:L('⏳ Tekshiruvda','⏳ На проверке'), active:L('✅ Faol','✅ Активен'), rejected:L('❌ Rad etilgan','❌ Отклонён'), blocked:L('🚫 Bloklangan','🚫 Заблокирован') };
+      list.innerHTML = items.map(function(m, i){
+        return '<div class="sv-my"><div class="sv-nm">' + esc(m.nomi) + '</div><div><span class="sv-st ' + esc(m.status) + '">' + (lab[m.status] || esc(m.status)) + '</span></div>' +
+          '<div class="sv-mo">🏢 ' + L('Filiallar: ','Филиалов: ') + m.filiallar.length + '</div>' +
+          '<div class="sv-my-b"><button type="button" data-edit="' + i + '">✏️ ' + L('Tahrirlash','Изменить') + '</button>' +
+          '<button type="button" class="del" data-del="' + i + '">🗑 ' + L("O'chirish",'Удалить') + '</button></div></div>';
+      }).join('');
+      list.querySelectorAll('[data-edit]').forEach(function(b){
+        b.addEventListener('click', function(){ haptic('select'); svEditForm(items[parseInt(b.getAttribute('data-edit'), 10)]); });
+      });
+      list.querySelectorAll('[data-del]').forEach(function(b){
+        b.addEventListener('click', function(){
+          var m = items[parseInt(b.getAttribute('data-del'), 10)];
+          if (!m || !confirm(L("Servis markazi va uning barcha filiallari o'chiriladi. Davom etasizmi?",'Сервис-центр и все его филиалы будут удалены. Продолжить?'))) return;
+          haptic('tap');
+          apiPost('/api/public/servis/delete', { init_data:getInitData(), id:m.id }).then(function(){ renderServisMy(); });
+        });
+      });
+    }).catch(function(){ list.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + t().orderErrGeneric + '</div>'; });
+  }
+
+  // ---------- Forma (qo'shish / tahrirlash) ----------
+  function svBlankFil(){ return { viloyat:'', tuman:'', manzil:'', moljal:'', ish_vaqti:'', telefon:'', lat:null, lon:null }; }
+  function svNewForm(){
+    state.sv.form = { id:null, nomi:'', tavsif:'', xiz:[], telegram:'', mode:'single', umumiy:'', logo:null, hasLogo:false, fil:[svBlankFil()], busy:false, sent:false, edit:false };
+    push({ view:'servisForm' });
+  }
+  function svEditForm(m){
+    state.sv.form = {
+      id:m.id, nomi:m.nomi, tavsif:m.tavsif || '', xiz:(m.xizmatlar_list || []).slice(), telegram:m.telegram || '',
+      mode: m.umumiy_tel ? 'single' : 'each', umumiy:m.umumiy_tel || '', logo:null, hasLogo:!!m.has_logo,
+      fil:m.filiallar.map(function(f){ return { viloyat:f.viloyat, tuman:f.tuman, manzil:f.manzil, moljal:f.moljal || '', ish_vaqti:f.ish_vaqti || '',
+        telefon:f.telefon || '', lat:f.lat, lon:f.lon }; }),
+      busy:false, sent:false, edit:true
+    };
+    push({ view:'servisForm' });
+  }
+
+  function svLogoCompress(file){
+    return new Promise(function(resolve, reject){
+      var fr = new FileReader();
+      fr.onerror = function(){ reject(new Error('read')); };
+      fr.onload = function(){
+        var img = new Image();
+        img.onerror = function(){ reject(new Error('img')); };
+        img.onload = function(){
+          var max = 420, sc = Math.min(1, max / Math.max(img.width, img.height));
+          var cv = document.createElement('canvas'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          var q = 0.85, out = cv.toDataURL('image/jpeg', q);
+          while (out.length > 450 * 1024 && q > 0.4) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+          resolve(out);
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function svFilHTML(f, i, F){
+    var meta = state.sv.meta || { viloyatlar:[], tumanlar:{} };
+    var needTel = F.mode === 'each';
+    var hasLoc = f.lat != null && f.lon != null;
+    return '<div class="sv-fil" data-fil="' + i + '"><div class="sv-fil-h"><span>🏢 ' + (i + 1) + L('-filial','-й филиал') + '</span>' +
+      (F.fil.length > 1 ? '<button type="button" class="sv-rm" data-rmfil="' + i + '">🗑 ' + L("O'chirish",'Удалить') + '</button>' : '') + '</div>' +
+      '<label class="bu-lbl">' + L('Viloyat','Область') + '</label><select class="bu-sel" data-k="viloyat">' + svOptions(meta.viloyatlar, f.viloyat, L('Viloyatni tanlang','Выберите область')) + '</select>' +
+      '<label class="bu-lbl">' + L('Tuman','Район') + '</label><select class="bu-sel" data-k="tuman"' + (f.viloyat ? '' : ' disabled') + '>' + svOptions(svTumanList(f.viloyat), f.tuman, L('Tumanni tanlang','Выберите район')) + '</select>' +
+      '<label class="bu-lbl">' + L("Manzil (ko'cha, uy)",'Адрес (улица, дом)') + '</label><input class="bu-in" data-k="manzil" maxlength="200" value="' + esc(f.manzil) + '">' +
+      '<label class="bu-lbl">' + L("Mo'ljal",'Ориентир') + ' <em>(' + L('ixtiyoriy','необязательно') + ')</em></label><input class="bu-in" data-k="moljal" maxlength="150" value="' + esc(f.moljal) + '">' +
+      '<label class="bu-lbl">' + L('Ish vaqti','Время работы') + ' <em>(' + L('ixtiyoriy','необязательно') + ')</em></label><input class="bu-in" data-k="ish_vaqti" maxlength="60" placeholder="' + esc(L('Du–Sha 09:00–18:00','Пн–Сб 09:00–18:00')) + '" value="' + esc(f.ish_vaqti) + '">' +
+      '<label class="bu-lbl">' + (needTel ? L('Filial telefon raqami','Телефон филиала') : L('Bu filial uchun boshqa raqam','Другой номер для этого филиала') + ' <em>(' + L('ixtiyoriy','необязательно') + ')</em>') + '</label>' +
+      '<input class="bu-in" data-k="telefon" type="tel" inputmode="tel" maxlength="40" placeholder="+998 90 123 45 67" value="' + esc(f.telefon) + '">' +
+      '<button type="button" class="sv-loc' + (hasLoc ? ' ok' : '') + '" data-loc="' + i + '">' + (hasLoc ? '✅ ' + L('Joylashuv saqlandi — qayta aniqlash','Локация сохранена — обновить') : '📍 ' + L('Joylashuvni yuborish (ofisda turib)','Отправить геолокацию (находясь в офисе)')) + '</button>' +
+      '<div class="bu-hint">' + L("Joylashuv mijozlarga «Yo'nalish» tugmasi uchun kerak. Ixtiyoriy — bo'lmasa manzil matni bo'yicha qidiriladi.",'Нужна для кнопки «Маршрут». Необязательно — иначе поиск по тексту адреса.') + '</div></div>';
+  }
+
+  function renderServisForm(keepScroll){
+    svInjectCss(); buInjectCss();
+    var F = state.sv.form;
+    if (!F) { pop(); return; }
+    var y = keepScroll ? window.scrollY : 0;
+    if (F.sent) {
+      mainView.innerHTML = '<div class="view mk-view"><div class="bu-empty" style="margin-top:20px"><b>✅</b><div style="font-size:16px;font-weight:800;margin-bottom:6px">' +
+        (F.edit ? L('Saqlandi!','Сохранено!') : L('Ariza yuborildi!','Заявка отправлена!')) + '</div>' +
+        (F.edit ? L("O'zgarishlar saqlandi.",'Изменения сохранены.') : L("Admin tekshirib chiqadi. Tasdiqlansa servis markazingiz hammaga ko'rinadi, natija haqida botdan xabar olasiz.",'Администратор проверит заявку. После одобрения ваш центр увидят все, а результат придёт в бот.')) + '</div>' +
+        '<button type="button" class="btn-primary bu-send" id="svDone">' + L('Ortga qaytish','Назад') + '</button></div>';
+      document.getElementById('svDone').addEventListener('click', function(){ haptic('select'); state.sv.form = null; pop(); });
+      return;
+    }
+    if (!state.sv.meta) { svMeta(function(){ if (state.stack[state.stack.length-1].view === 'servisForm') renderServisForm(keepScroll); }); }
+    var meta = state.sv.meta || { viloyatlar:[], tumanlar:{}, xizmatlar:[] };
+    var chips = meta.xizmatlar.map(function(x){ return '<button type="button" class="sv-chip' + (F.xiz.indexOf(x) > -1 ? ' on' : '') + '" data-xz="' + esc(x) + '">' + esc(x) + '</button>'; }).join('');
+    var logoStyle = F.logo ? ' style="background-image:url(\'' + F.logo + '\')"' : '';
+    mainView.innerHTML =
+      '<div class="view mk-view"><div class="mk-title">🏢 ' + (F.edit ? L('Markazni tahrirlash','Изменить центр') : L("Servis markazi qo'shish",'Добавить сервис-центр')) + '</div><div id="svForm">' +
+      '<label class="bu-lbl">🖼 ' + L('Logotip','Логотип') + ' <em>(' + L('ixtiyoriy','необязательно') + ')</em></label>' +
+      '<div class="sv-lg"><span class="sv-lgp"' + logoStyle + '>' + (F.logo ? '' : '🏢') + '</span><button type="button" class="bu-my" id="svLogoBtn">' + (F.logo || F.hasLogo ? L("Almashtirish",'Заменить') : L("Rasm tanlash",'Выбрать фото')) + '</button></div>' +
+      '<input type="file" id="svLogoFile" accept="image/*" style="display:none">' +
+      '<label class="bu-lbl">' + L('Servis markazi nomi','Название сервис-центра') + '</label><input class="bu-in" id="svNomi" maxlength="80" value="' + esc(F.nomi) + '">' +
+      '<label class="bu-lbl">' + L('Qisqa tavsif','Краткое описание') + ' <em>(' + L('ixtiyoriy','необязательно') + ')</em></label><textarea class="bu-ta" id="svTavsif" maxlength="800">' + esc(F.tavsif) + '</textarea>' +
+      '<label class="bu-lbl">🔧 ' + L('Qanday texnikani ta\'mirlaysiz','Какую технику ремонтируете') + '</label><div class="sv-chips" id="svChips">' + chips + '</div>' +
+      '<label class="bu-lbl">✈️ Telegram <em>(' + L('ixtiyoriy','необязательно') + ')</em></label><input class="bu-in" id="svTg" maxlength="40" placeholder="@username" value="' + esc(F.telegram) + '">' +
+      '<label class="bu-lbl">📞 ' + L('Telefon raqamlar qanday?','Как устроены телефоны?') + '</label>' +
+      '<div class="sv-seg"><button type="button" data-mode="single" class="' + (F.mode === 'single' ? 'on' : '') + '">' + L('Hamma filialda bitta raqam','Один номер для всех филиалов') + '</button>' +
+      '<button type="button" data-mode="each" class="' + (F.mode === 'each' ? 'on' : '') + '">' + L("Har filialning o'z raqami",'У каждого филиала свой номер') + '</button></div>' +
+      (F.mode === 'single' ? '<label class="bu-lbl">' + L('Umumiy telefon raqam','Общий номер телефона') + '</label><input class="bu-in" id="svUmumiy" type="tel" inputmode="tel" maxlength="40" placeholder="+998 71 123 45 67" value="' + esc(F.umumiy) + '">' +
+        '<div class="bu-hint">' + L("Kerak bo'lsa, quyida ayrim filial uchun boshqa raqam ham kiritishingiz mumkin.",'При необходимости ниже можно указать другой номер для отдельного филиала.') + '</div>' : '') +
+      '<label class="bu-lbl" style="margin-top:18px">🏢 ' + L('Filiallar (ofislar)','Филиалы (офисы)') + '</label>' +
+      F.fil.map(function(f, i){ return svFilHTML(f, i, F); }).join('') +
+      '<button type="button" class="sv-addf" id="svAddFil">＋ ' + L("Yana filial qo'shish",'Добавить ещё филиал') + '</button>' +
+      '<div class="bu-err" id="svErr"></div>' +
+      '<button type="button" class="btn-primary bu-send" id="svSend">' + (F.edit ? '💾 ' + L('Saqlash','Сохранить') : '📨 ' + L('Yuborish','Отправить')) + '</button></div></div>';
+    if (keepScroll) window.scrollTo(0, y);
+
+    var $ = function(id){ return document.getElementById(id); };
+    var err = function(m){ $('svErr').textContent = m || ''; };
+    var form = $('svForm');
+    $('svNomi').addEventListener('input', function(){ F.nomi = this.value; });
+    $('svTavsif').addEventListener('input', function(){ F.tavsif = this.value; });
+    $('svTg').addEventListener('input', function(){ F.telegram = this.value; });
+    var um = $('svUmumiy'); if (um) um.addEventListener('input', function(){ var n = svNormTel(this.value); if (n !== this.value) this.value = n; F.umumiy = this.value; });
+    $('svLogoBtn').addEventListener('click', function(){ haptic('tap'); $('svLogoFile').click(); });
+    $('svLogoFile').addEventListener('change', function(){
+      var fl = this.files && this.files[0]; if (!fl) return;
+      svLogoCompress(fl).then(function(d){ F.logo = d; renderServisForm(true); }).catch(function(){ err(L("Rasmni o'qib bo'lmadi",'Не удалось прочитать фото')); });
+    });
+    form.addEventListener('focusin', function(e){
+      var el = e.target;
+      if (el && el.type === 'tel' && !el.value) { el.value = '+998 '; if (el.id === 'svUmumiy') F.umumiy = el.value; else { var b = el.closest('[data-fil]'); if (b) F.fil[parseInt(b.getAttribute('data-fil'), 10)].telefon = el.value; } }
+    });
+    function onField(e){
+      var el = e.target, k = el.getAttribute && el.getAttribute('data-k'); if (!k) return;
+      var box = el.closest('[data-fil]'); if (!box) return;
+      var f = F.fil[parseInt(box.getAttribute('data-fil'), 10)]; if (!f) return;
+      if (k === 'telefon') { var nt = svNormTel(el.value); if (nt !== el.value) el.value = nt; }
+      f[k] = el.value;
+      if (k === 'viloyat' && e.type === 'change') {
+        f.tuman = '';
+        var ts = box.querySelector('[data-k="tuman"]');
+        ts.innerHTML = svOptions(svTumanList(f.viloyat), '', L('Tumanni tanlang','Выберите район')); ts.disabled = !f.viloyat;
+      }
+    }
+    form.addEventListener('input', onField); form.addEventListener('change', onField);
+    $('svChips').addEventListener('click', function(e){
+      var b = e.target.closest ? e.target.closest('[data-xz]') : null; if (!b) return;
+      var v = b.getAttribute('data-xz'), i = F.xiz.indexOf(v);
+      if (i > -1) F.xiz.splice(i, 1); else F.xiz.push(v);
+      b.classList.toggle('on'); haptic('tap');
+    });
+    mainView.querySelectorAll('[data-mode]').forEach(function(b){
+      b.addEventListener('click', function(){ F.mode = b.getAttribute('data-mode'); haptic('select'); renderServisForm(true); });
+    });
+    $('svAddFil').addEventListener('click', function(){
+      if (F.fil.length >= SV_MAX_FIL) { err(L('Filiallar soni chegaraga yetdi','Достигнут лимит филиалов')); return; }
+      var prev = F.fil[F.fil.length - 1], nf = svBlankFil();
+      if (prev) nf.viloyat = prev.viloyat;   // qulaylik: ko'pincha bir viloyatda bir nechta filial bo'ladi
+      F.fil.push(nf); haptic('select'); renderServisForm(true);
+      setTimeout(function(){ window.scrollTo(0, document.body.scrollHeight); }, 30);
+    });
+    mainView.querySelectorAll('[data-rmfil]').forEach(function(b){
+      b.addEventListener('click', function(){ haptic('tap'); F.fil.splice(parseInt(b.getAttribute('data-rmfil'), 10), 1); renderServisForm(true); });
+    });
+    mainView.querySelectorAll('[data-loc]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var f = F.fil[parseInt(b.getAttribute('data-loc'), 10)]; if (!f) return;
+        haptic('tap'); b.disabled = true; b.textContent = '⏳ ' + L('Aniqlanmoqda...','Определяем...');
+        pfGetLocation({ noSettings:true }).then(function(r){
+          if (r && r.lat != null) { f.lat = Math.round(r.lat * 1e6) / 1e6; f.lon = Math.round(r.lon * 1e6) / 1e6; renderServisForm(true); }
+          else { renderServisForm(true); var e2 = document.getElementById('svErr'); if (e2) e2.textContent = L("Joylashuvni aniqlab bo'lmadi. Telegram sozlamalarida joylashuvga ruxsat bering yoki bu bosqichni o'tkazib yuboring.",'Не удалось определить локацию. Разрешите доступ в настройках Telegram или пропустите этот шаг.'); }
+        });
+      });
+    });
+
+    $('svSend').addEventListener('click', function(){
+      if (F.busy) return;
+      // faqat «+998 » prefiksi qolgan (foydalanuvchi maydonni bosib, to'ldirmagan) raqamlar bo'sh hisoblanadi
+      F.umumiy = svNormTel(F.umumiy); F.fil.forEach(function(f){ f.telefon = svNormTel(f.telefon); });
+      if (svDigits(F.umumiy).length <= 3) F.umumiy = '';
+      F.fil.forEach(function(f){ if (svDigits(f.telefon).length <= 3) f.telefon = ''; });
+      if (F.nomi.trim().length < 2) { err(L('Servis markazi nomini kiriting','Введите название центра')); return; }
+      if (F.mode === 'single' && svDigits(F.umumiy).length < 9) { err(L('Umumiy telefon raqamini to\'liq kiriting','Введите общий номер полностью')); return; }
+      for (var i = 0; i < F.fil.length; i++) {
+        var f = F.fil[i], n = (i + 1) + L('-filial: ','-й филиал: ');
+        if (!f.viloyat) { err(n + L('viloyatni tanlang','выберите область')); return; }
+        if (!f.tuman) { err(n + L('tumanni tanlang','выберите район')); return; }
+        if (f.manzil.trim().length < 3) { err(n + L('manzilni kiriting','введите адрес')); return; }
+        if (F.mode === 'each' && svDigits(f.telefon).length < 9) { err(n + L('telefon raqamini kiriting','введите телефон')); return; }
+        if (f.telefon && svDigits(f.telefon).length > 0 && svDigits(f.telefon).length < 9) { err(n + L("telefon raqami to'liq emas",'номер неполный')); return; }
+      }
+      if (!getInitData()) { err(L('Iltimos, ilovani Telegram ichidan oching.','Откройте приложение внутри Telegram.')); return; }
+      err(''); F.busy = true;
+      var btn = $('svSend'); var lab = btn.textContent; btn.disabled = true; btn.textContent = L('Yuborilmoqda...','Отправка...');
+      var body = {
+        init_data:getInitData(), lang:srvLang(), id:F.id || undefined, nomi:F.nomi.trim(), tavsif:F.tavsif.trim(), xizmatlar:F.xiz,
+        telegram:F.telegram.trim(), umumiy_tel:F.mode === 'single' ? F.umumiy.trim() : '',
+        filiallar:F.fil.map(function(f){ return { viloyat:f.viloyat, tuman:f.tuman, manzil:f.manzil.trim(), moljal:f.moljal.trim(), ish_vaqti:f.ish_vaqti.trim(),
+          telefon:(svDigits(f.telefon).length >= 9 ? f.telefon.trim() : ''), lat:f.lat, lon:f.lon }; })
+      };
+      if (F.logo) body.logo_b64 = F.logo;
+      apiPost('/api/public/servis/submit', body).then(function(res){
+        F.busy = false;
+        if (res.data && res.data.ok) { haptic('ok'); F.sent = true; renderServisForm(); }
+        else { btn.disabled = false; btn.textContent = lab; err((res.data && res.data.error) || t().orderErrGeneric); }
+      }).catch(function(){ F.busy = false; btn.disabled = false; btn.textContent = lab; err(t().orderErrGeneric); });
+    });
   }
 
   // ---------- Til tanlagich (bayroqli ochiladigan menyu) ----------
