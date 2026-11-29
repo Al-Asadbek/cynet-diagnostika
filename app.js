@@ -9365,8 +9365,117 @@
     });
   })();
 
+  // ============================================================
+  //  ANALITIKA — mini appdagi hodisalarni serverga yozib borish (/api/public/track)
+  //  Yoziladi: ilovaga kirish/chiqish, ochilgan ekranlar, bosilgan tugmalar, tashqi havolalar, xatoliklar.
+  //  YozilMAYDI: kiritilgan matnlar, telefon raqamlar, parollar. Telegram ichida bo'lmasa — yozilmaydi.
+  // ============================================================
+  var AN = { q:[], sid:(Math.random().toString(36).slice(2, 8) + Date.now().toString(36)).slice(0, 20), t0:Date.now(),
+             timer:null, errs:0, lastEntry:null, lastClick:'', lastClickAt:0, closed:false };
+  function anPlatform(){ try { return (tg && tg.platform) || 'web'; } catch(e){ return 'web'; } }
+  function anClean(s, n){
+    return String(s == null ? '' : s).replace(/\+?\d[\d\s\-().]{6,}\d/g, '#').replace(/\s+/g, ' ').trim().slice(0, n || 40);
+  }
+  function track(e, s, p){
+    try {
+      if (!AN || !API_BASE || !getInitData()) return;
+      AN.q.push({ e:e, s:s ? String(s).slice(0, 80) : '', p:p || undefined, t:Date.now() });
+      if (AN.q.length >= 25) anFlush(false); else if (!AN.timer) AN.timer = setTimeout(function(){ anFlush(false); }, 4000);
+    } catch(x){}
+  }
+  function anFlush(beacon){
+    try {
+      if (AN.timer) { clearTimeout(AN.timer); AN.timer = null; }
+      if (!AN.q.length) return;
+      var batch = AN.q.splice(0, 60);
+      var body = JSON.stringify({ init_data:getInitData(), sid:AN.sid, platform:anPlatform(), lang:state.lang, events:batch });
+      var url = API_BASE + '/api/public/track';
+      if (beacon && navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type:'text/plain' }))) {
+        if (AN.q.length) anFlush(true);
+        return;
+      }
+      fetch(url, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:body, keepalive:true })
+        .catch(function(){ AN.q = batch.concat(AN.q).slice(0, 200); });
+      if (AN.q.length) AN.timer = setTimeout(function(){ anFlush(false); }, 1500);
+    } catch(x){}
+  }
+  function anView(entry){
+    try {
+      if (!entry || entry === AN.lastEntry) return;       // faqat yangi ochilgan ekran (qayta chizish hisoblanmaydi)
+      AN.lastEntry = entry;
+      var p = {}, n = 0;
+      Object.keys(entry).forEach(function(k){
+        var v = entry[k];
+        if (k === 'view' || n >= 2) return;
+        if ((typeof v === 'string' && v.length <= 30) || typeof v === 'number') { p[k] = v; n++; }
+      });
+      track('view', entry.view, n ? p : undefined);
+    } catch(x){}
+  }
+  function anInit(){
+    try {
+      var sp = '';
+      try { sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || ''; } catch(e){}
+      var first = state.stack[state.stack.length - 1] || {};
+      track('app_open', first.view || '', { v:(tg && tg.version) || '', sp:String(sp).slice(0, 40) || undefined,
+                                             w:window.innerWidth, h:window.innerHeight });
+      // Bosilgan har bir tugma / havola / plitka
+      document.addEventListener('click', function(ev){
+        try {
+          var el = ev.target && ev.target.closest ? ev.target.closest('button, a, [role="button"]') : null;
+          if (!el) return;
+          var view = (state.stack[state.stack.length - 1] || {}).view || '';
+          var isTile = el.classList && el.classList.contains('tile');
+          var label = isTile ? anClean((el.querySelector('.ttl') || {}).textContent, 40)
+                             : anClean(el.getAttribute('data-track') || el.getAttribute('aria-label') || el.id || el.textContent, 40);
+          if (!label) return;
+          var key = view + '|' + label, now = Date.now();
+          if (key === AN.lastClick && now - AN.lastClickAt < 400) return;
+          AN.lastClick = key; AN.lastClickAt = now;
+          var p = { t:label };
+          if (!isTile) p.v = view;
+          var href = el.getAttribute && el.getAttribute('href');
+          if (href) p.h = /^tel:/i.test(href) ? 'tel' : /^mailto:/i.test(href) ? 'mail' : href.replace(/^https?:\/\//, '').split(/[\/?#]/)[0].slice(0, 40);
+          track(isTile ? 'tile' : 'click', isTile ? label : view, p);
+        } catch(x){}
+      }, true);
+      // Tashqi havolalarni ochish (faqat domen)
+      if (tg) {
+        ['openLink', 'openTelegramLink'].forEach(function(fn){
+          if (typeof tg[fn] !== 'function') return;
+          var orig = tg[fn].bind(tg);
+          tg[fn] = function(u){
+            try { track('open_link', fn === 'openLink' ? 'link' : 'telegram', { h:String(u || '').replace(/^https?:\/\//, '').split(/[\/?#]/)[0].slice(0, 40) }); } catch(x){}
+            return orig.apply(null, arguments);
+          };
+        });
+      }
+      // JS xatoliklar (sessiyada 5 tagacha)
+      window.addEventListener('error', function(ev){
+        if (AN.errs >= 5) return; AN.errs++;
+        track('js_error', anClean(ev.message, 80), { f:String(ev.filename || '').split('/').pop().slice(0, 30) + ':' + (ev.lineno || 0), v:(state.stack[state.stack.length - 1] || {}).view });
+      });
+      window.addEventListener('unhandledrejection', function(ev){
+        if (AN.errs >= 5) return; AN.errs++;
+        track('js_error', anClean((ev.reason && (ev.reason.message || ev.reason)) || 'promise', 80), { f:'promise', v:(state.stack[state.stack.length - 1] || {}).view });
+      });
+      // Chiqish / qaytish va sessiya davomiyligi
+      function closeNow(){
+        if (AN.closed) return; AN.closed = true;
+        track('app_close', '', { dur:Math.max(1, Math.round((Date.now() - AN.t0) / 1000)) });
+        anFlush(true);
+      }
+      document.addEventListener('visibilitychange', function(){
+        if (document.hidden) closeNow();
+        else if (AN.closed) { AN.closed = false; AN.t0 = Date.now(); track('app_resume', (state.stack[state.stack.length - 1] || {}).view || ''); }
+      });
+      window.addEventListener('pagehide', closeNow);
+    } catch(x){}
+  }
+
   function render(){
     var entry = state.stack[state.stack.length - 1];
+    anView(entry);
     mapCleanup();
     fvStop();
     if (entry.view !== 'mainMenu') mxStop();
@@ -11635,6 +11744,7 @@
     }
   })();
 
+  anInit();
   render();
   mkResumePending(false);
   (function(){
