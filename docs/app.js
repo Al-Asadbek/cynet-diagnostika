@@ -1746,12 +1746,14 @@
     var uz = {
       'yangi': "🆕 Yangi", 'olindi': "🧑‍🔧 Jarayonda",
       'bajarildi': "✅ Yakunlandi (mijoz tasdig'i kutilmoqda)",
+      'bajarilmadi': "❌ Usta bajara olmadi",
       'tasdiqlandi': "✅ Yakunlandi va tasdiqlandi",
       'muammo': "⚠️ Muammo bo'lgan", 'bekor qilindi': "❌ Bekor qilingan",
     };
     var ru = {
       'yangi': "🆕 Новый", 'olindi': "🧑‍🔧 В процессе",
       'bajarildi': "✅ Завершено (ожидает подтверждения)",
+      'bajarilmadi': "❌ Мастер не смог выполнить",
       'tasdiqlandi': "✅ Завершено и подтверждено",
       'muammo': "⚠️ Была проблема", 'bekor qilindi': "❌ Отменено",
     };
@@ -1999,13 +2001,19 @@
           var hudud = [j.viloyat, j.tuman].filter(Boolean).join(' / ') || '—';
           var bahoTxt = j.baho ? (' · ⭐ ' + j.baho) : '';
           var finishBtn = (j.status === 'olindi')
-            ? '<button class="loc-btn job-finish-btn" data-jid="' + j.id + '" style="margin:10px 0 0">' + t().profileJobFinishBtn + '</button>'
+            ? '<div class="confirm-row" style="margin-top:10px">' +
+              '<button class="btn-ghost job-fail-btn" data-jid="' + j.id + '">' + L("❌ Bajarilmadi","❌ Не выполнено") + '</button>' +
+              '<button class="loc-btn job-finish-btn" data-jid="' + j.id + '" style="margin:0">' + t().profileJobFinishBtn + '</button>' +
+              '</div><div class="job-fail-box" data-jid="' + j.id + '" style="display:none"></div>'
             : '';
+          var sababTxt = (j.status === 'bajarilmadi' && j.sabab)
+            ? '<div class="job-time">📝 ' + L("Sabab","Причина") + ': ' + esc(j.sabab) + '</div>' : '';
           return '<div class="job-card" style="animation:view-in .2s ' + (Math.min(i,8)*0.03) + 's both">' +
             '<div class="job-top"><span class="job-hash">#' + j.id + '</span><span class="job-name">' + esc(j.ism || '') + '</span></div>' +
             '<div class="job-meta"><span>🔧 ' + esc(j.xizmat || '—') + '</span><span>📍 ' + esc(hudud) + '</span></div>' +
             '<div class="job-status">' + jobStatusLabel(j.status) + bahoTxt + '</div>' +
             '<div class="job-time">🕐 ' + esc(j.claimed_at || '—') + '</div>' +
+            sababTxt +
             finishBtn +
             '</div>';
         }).join('');
@@ -2019,6 +2027,50 @@
             '</div>';
         }
         box.innerHTML = '<div class="job-list">' + cards + '</div>' + nav;
+
+        // ❌ "Bajarilmadi": sabab tanlanadi (yoki yoziladi) va serverga yuboriladi
+        var FAIL_REASONS = [
+          L("📵 Mijoz javob bermadi","📵 Клиент не отвечает"),
+          L("🙅 Mijoz rad etdi / kerak emas","🙅 Клиент отказался"),
+          L("💰 Narxga kelishilmadi","💰 Не сошлись в цене"),
+          L("🔩 Ehtiyot qism yo'q / murakkab nosozlik","🔩 Нет запчасти / сложная поломка")
+        ];
+        box.querySelectorAll('.job-fail-btn').forEach(function(btn){
+          btn.addEventListener('click', function(){
+            var jid = btn.getAttribute('data-jid');
+            var fb = box.querySelector('.job-fail-box[data-jid="' + jid + '"]');
+            if (!fb) return;
+            if (fb.style.display !== 'none') { fb.style.display = 'none'; return; }
+            fb.style.display = 'block';
+            fb.innerHTML =
+              '<p class="note" style="margin:10px 0 6px">' + L("Nega bajarilmadi?","Почему не выполнено?") + '</p>' +
+              '<div class="fail-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">' +
+              FAIL_REASONS.map(function(r, ix){ return '<button class="btn-ghost fail-chip" data-ix="' + ix + '" style="font-size:12.5px;padding:6px 10px">' + esc(r) + '</button>'; }).join('') +
+              '</div>' +
+              '<textarea class="complaint-textarea fail-text" maxlength="300" placeholder="' + L("Sabab (ixtiyoriy)","Причина (необязательно)") + '"></textarea>' +
+              '<button class="btn-primary fail-send" style="margin-top:8px">' + L("Yuborish","Отправить") + '</button>' +
+              '<p class="note fail-msg" style="margin-top:6px"></p>';
+            var ta = fb.querySelector('.fail-text');
+            fb.querySelectorAll('.fail-chip').forEach(function(ch){
+              ch.addEventListener('click', function(){ ta.value = FAIL_REASONS[parseInt(ch.getAttribute('data-ix'),10)]; });
+            });
+            fb.querySelector('.fail-send').addEventListener('click', function(){
+              var sb = fb.querySelector('.fail-send'), msg = fb.querySelector('.fail-msg');
+              sb.disabled = true; sb.textContent = t().profileSending;
+              apiPost('/api/public/profile/master/job/fail', { init_data: getInitData(), order_id: parseInt(jid,10), sabab: (ta.value || '').trim() })
+                .then(function(r2){
+                  if (r2.data && r2.data.ok) {
+                    haptic('ok');
+                    state.stack[state.stack.length - 1] = { view:'profileMasterJobs', offset: offset };
+                    render();
+                  } else {
+                    sb.disabled = false; sb.textContent = L("Yuborish","Отправить");
+                    msg.textContent = (r2.data && r2.data.error) || t().orderErrGeneric;
+                  }
+                }).catch(function(){ sb.disabled = false; sb.textContent = L("Yuborish","Отправить"); msg.textContent = t().orderErrGeneric; });
+            });
+          });
+        });
 
         box.querySelectorAll('.job-finish-btn').forEach(function(btn){
           btn.addEventListener('click', function(){
@@ -3092,11 +3144,28 @@
             actionHtml =
               '<div class="order-rate">' +
               '<p class="note" style="margin-bottom:8px">' + t().profileOrderRateAsk + '</p>' +
+              '<textarea class="complaint-textarea rate-comment" maxlength="300" placeholder="' + L("Izoh (ixtiyoriy)","Комментарий (необязательно)") + '" style="margin-bottom:8px"></textarea>' +
               '<div class="stars-row" data-oid="' + o.id + '">' +
               [1,2,3,4,5].map(function(s){ return '<button class="star-btn" data-star="' + s + '">⭐</button>'; }).join('') +
               '</div></div>';
           } else if (o.baho) {
             actionHtml = '<div class="job-status">' + t().profileOrderRated(o.baho) + '</div>';
+          }
+          // Usta bajara olmadi / mijoz "muammo bor" degan: sabab va shikoyat yozish
+          if (o.status === 'bajarilmadi' && o.sabab) {
+            actionHtml += '<div class="job-time">📝 ' + L("Usta sababi","Причина мастера") + ': ' + esc(o.sabab) + '</div>';
+          }
+          if (o.status === 'bajarilmadi' || o.status === 'muammo') {
+            if (o.shikoyat_soni > 0) {
+              actionHtml += '<div class="job-status">📝 ' + L("Shikoyatingiz qabul qilingan, admin ko'rib chiqadi","Ваша жалоба принята, админ рассмотрит") + '</div>';
+            } else {
+              actionHtml +=
+                '<div class="order-complaint" data-oid="' + o.id + '" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border-soft)">' +
+                '<p class="note" style="margin-bottom:8px">' + L("Norozimisiz? Shikoyatingizni yozing:","Недовольны? Напишите жалобу:") + '</p>' +
+                '<textarea class="complaint-textarea cmpl-text" maxlength="1000" placeholder="' + L("Nima bo'ldi?","Что произошло?") + '"></textarea>' +
+                '<button class="btn-primary cmpl-send" style="margin-top:8px">⚠️ ' + L("Shikoyat yuborish","Отправить жалобу") + '</button>' +
+                '<p class="note cmpl-msg" style="margin-top:6px"></p></div>';
+            }
           }
 
           return '<div class="job-card" style="animation:view-in .2s ' + (Math.min(i,8)*0.03) + 's both">' +
@@ -3138,13 +3207,36 @@
           });
         });
 
+        box.querySelectorAll('.order-complaint').forEach(function(wrap){
+          wrap.querySelector('.cmpl-send').addEventListener('click', function(){
+            var oid = parseInt(wrap.getAttribute('data-oid'),10);
+            var ta = wrap.querySelector('.cmpl-text'), sb = wrap.querySelector('.cmpl-send'), msg = wrap.querySelector('.cmpl-msg');
+            var txt = (ta.value || '').trim();
+            if (txt.length < 5) { msg.textContent = L("Matn juda qisqa (kamida 5 belgi).","Слишком короткий текст (минимум 5 символов)."); return; }
+            sb.disabled = true; sb.textContent = t().profileSending; msg.textContent = '';
+            apiPost('/api/public/complaint/create', { init_data: getInitData(), matn: txt, order_id: oid, lang: srvLang() })
+              .then(function(r){
+                if (r.data && r.data.ok) {
+                  haptic('ok');
+                  state.stack[state.stack.length - 1] = { view:'profileUserOrders', offset: offset };
+                  render();
+                } else {
+                  sb.disabled = false; sb.textContent = '⚠️ ' + L("Shikoyat yuborish","Отправить жалобу");
+                  msg.textContent = (r.data && r.data.error) || t().orderErrGeneric;
+                }
+              }).catch(function(){ sb.disabled = false; sb.textContent = '⚠️ ' + L("Shikoyat yuborish","Отправить жалобу"); msg.textContent = t().orderErrGeneric; });
+          });
+        });
+
         box.querySelectorAll('.stars-row').forEach(function(row){
           row.querySelectorAll('.star-btn').forEach(function(sbtn){
             sbtn.addEventListener('click', function(){
               var oid = parseInt(row.getAttribute('data-oid'),10);
               var star = parseInt(sbtn.getAttribute('data-star'),10);
+              var cm = row.parentElement.querySelector('.rate-comment');
+              var izoh = cm ? (cm.value || '').trim() : '';
               row.parentElement.innerHTML = '<p class="note">' + t().profileSending + '</p>';
-              apiPost('/api/public/profile/user/order/rate', { init_data: getInitData(), order_id: oid, baho: star, izoh: '' })
+              apiPost('/api/public/profile/user/order/rate', { init_data: getInitData(), order_id: oid, baho: star, izoh: izoh })
                 .then(function(r){
                   if (r.data && r.data.ok) {
                     haptic('ok');
