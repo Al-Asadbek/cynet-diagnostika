@@ -11417,8 +11417,13 @@
     window.open(url, '_blank');
   }
   function svDirUrl(f){
-    if (f.lat != null && f.lon != null) return 'https://www.google.com/maps/search/?api=1&query=' + f.lat + ',' + f.lon;
-    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([svStrip(f.viloyat), f.tuman, f.manzil].filter(Boolean).join(', '));
+    var la = (f.lat === '' || f.lat == null) ? NaN : Number(f.lat), lo = (f.lon === '' || f.lon == null) ? NaN : Number(f.lon);
+    // O'zbekiston ichida bo'lsa — aniq nuqta; kenglik/uzunlik almashib qolgan bo'lsa to'g'rilanadi
+    if (isFinite(la) && isFinite(lo)) {
+      if (!(la >= 37 && la <= 45.7 && lo >= 55.9 && lo <= 73.3) && (lo >= 37 && lo <= 45.7 && la >= 55.9 && la <= 73.3)) { var tmp = la; la = lo; lo = tmp; }
+      return 'https://www.google.com/maps/search/?api=1&query=' + la + ',' + lo;
+    }
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([f.manzil, f.tuman, svStrip(f.viloyat), "O'zbekiston"].filter(Boolean).join(', '));
   }
 
   function svOpen(){
