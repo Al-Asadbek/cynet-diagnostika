@@ -1106,10 +1106,10 @@
   function crumbLabel(entry){
     if (entry.view === 'oferta') return t().ofertaTitle;
     if (entry.view === 'mainMenu') return t().home;
-    if (entry.view === 'hubUstaxona') return L('Ustaxona','Мастерская');
+    if (entry.view === 'hubUstaxona') return L('Ustaxona topish','Поиск мастерской');
     if (entry.view === 'hubProfil') return L('Profil','Профиль');
     if (entry.view === 'hubUskuna') return L('Uskunalarim','Моя техника');
-    if (entry.view === 'home') return t().menuTechs;
+    if (entry.view === 'home') return L('Online Diagnostika','Онлайн-диагностика');
     if (entry.view === 'category') {
       var c = catById(entry.catId);
       return c ? pick(c, 'name') : '';
@@ -6178,7 +6178,7 @@
   function hubClean(s){ return s.replace(/^\S+\s?/, ''); }
   function hubDef(id){
     if (id === 'hubUstaxona') return {
-      title: L('Ustaxona','Мастерская'),
+      title: L('Ustaxona topish','Поиск мастерской'),
       sub: L('Ustaxona topish, xarita va buyurtma — bir joyda','Поиск мастерской, карта и заказ — в одном месте'),
       items: [
         { pal:'g-night', wide:true, icon:'🔍', title:hubClean(t().menuTopish), sub:t().menuTopishSub, cta:'🔎 ' + L('Qidirish','Искать') + ' ›',
@@ -6233,18 +6233,18 @@
   function renderMainMenu(){
     var cl = function(s){ return s.replace(/^\S+\s?/, ''); };
     var items = [
-      { pal:'g-sun', wide:true, tall:true, icon:'🛠️', title:cl(t().menuTechs), sub:t().menuTechsSub, badge:'🎬 ' + L('ANIMATSIYA','АНИМАЦИЯ'),
-        count:t().itemsCount(totalIssues()), brand:L('Texnika','Техника'), action:function(el){ pzOpen('tech', el, function(){ push({ view:'home' }); }); } },
+      { pal:'g-night', wide:true, icon:'🔍', title:L('Ustaxona topish','Поиск мастерской'), sub:L('Ustaxona topish, xarita va buyurtma','Поиск мастерской, карта и заказ'),
+        cta:'🔎 ' + L('Ochish','Открыть') + ' ›', brand:L('Ustaxona topish','Поиск мастерской'), action:function(el){ pzOpen('hubU', el, function(){ push({ view:'hubUstaxona' }); }); } },
+      { pal:'g-sky', wide:true, icon:'🏢', title:L('Servis markazlari','Сервис-центры'), sub:L("Butun O'zbekiston bo'ylab servis markazlari va filiallari — manzil va telefon",'Сервис-центры и филиалы по всему Узбекистану — адрес и телефон'),
+        badge:'🆕 ' + L('YANGI','НОВОЕ'), cta:'🏢 ' + L('Ochish','Открыть') + ' ›', brand:L('Servis','Сервис'), action:function(el){ svOpen(); } },
       { pal:'g-market', wide:true, icon:'🛒', title:'Market', sub:L('Ehtiyot qismlar, B/U qismlar va B/U texnika','Запчасти, Б/У запчасти и Б/У техника'), badge:'🔥 ' + L('YANGI','НОВОЕ'),
         cta:'🛒 ' + L('Marketga kirish','В маркет') + ' ›', brand:'Market', action:function(el){ mkOpenPortal(el); } },
-      { pal:'g-night', wide:true, icon:'🔍', title:L('Ustaxona','Мастерская'), sub:L('Ustaxona topish, xarita va buyurtma','Поиск мастерской, карта и заказ'),
-        cta:'🔎 ' + L('Ochish','Открыть') + ' ›', brand:L('Ustaxona','Мастерская'), action:function(el){ pzOpen('hubU', el, function(){ push({ view:'hubUstaxona' }); }); } },
       { pal:'g-sky', icon:'👤', title:L('Profil','Профиль'), sub:L('Profil va usta anketasi','Профиль и анкета мастера'), brand:L('Profil','Профиль'),
         action:function(el){ pzOpen('hubP', el, function(){ push({ view:'hubProfil' }); }); } },
       { pal:'g-lime', icon:'🏠', title:L('Uskunalarim','Моя техника'), sub:L('Narx, maslahat va qo\'llanma','Цены, советы и руководство'), brand:L('Uy pasporti','Паспорт дома'),
         action:function(el){ pzOpen('hubK', el, function(){ push({ view:'hubUskuna' }); }); } },
-      { pal:'g-sky', wide:true, icon:'🏢', title:L('Servis markazlari','Сервис-центры'), sub:L("Butun O'zbekiston bo'ylab servis markazlari va filiallari — manzil va telefon",'Сервис-центры и филиалы по всему Узбекистану — адрес и телефон'),
-        badge:'🆕 ' + L('YANGI','НОВОЕ'), cta:'🏢 ' + L('Ochish','Открыть') + ' ›', brand:L('Servis','Сервис'), action:function(el){ svOpen(); } },
+      { pal:'g-sun', wide:true, icon:'🛠️', title:L('Online Diagnostika','Онлайн-диагностика'), sub:t().menuTechsSub, badge:'🎬 ' + L('ANIMATSIYA','АНИМАЦИЯ'),
+        count:t().itemsCount(totalIssues()), brand:L('Texnika','Техника'), action:function(el){ pzOpen('tech', el, function(){ push({ view:'home' }); }); } },
       { pal:'g-teal', wide:true, icon:'🧩', title:L('Foydali ilovalar','Полезные приложения'), sub:L('Texnika bo\'yicha kerakli ilovalar — bir joyda','Нужные приложения по технике — в одном месте'),
         cta:'🧩 ' + L('Ochish','Открыть') + ' ›', brand:L('Ilovalar','Приложения'), action:function(el){ foydOpen(); } },
       { pal:'g-fire', wide:true, icon:'🏆', title:L('Biz haqimizda','О нас'), sub:L("Biz haqimizda · Bog'lanish · Taklif va e'tirozlar",'О нас · Связь · Предложения и претензии'),
