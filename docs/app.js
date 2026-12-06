@@ -1159,6 +1159,9 @@
     if (entry.view === 'marketBu') return L('B/U texnika','Б/У техника');
     if (entry.view === 'marketBuForm') return L("E'lon berish",'Подать объявление');
     if (entry.view === 'marketBuMy') return L("Mening e'lonlarim",'Мои объявления');
+    if (entry.view === 'marketQism') return L('B/U ehtiyot qismlar','Б/У запчасти');
+    if (entry.view === 'marketQismForm') return L("E'lon berish",'Подать объявление');
+    if (entry.view === 'marketQismMy') return L("Mening e'lonlarim",'Мои объявления');
     if (entry.view === 'foyd') return L('Foydali ilovalar','Полезные приложения');
     if (entry.view === 'servis') return L('Servis markazlari','Сервис-центры');
     if (entry.view === 'servisDet') return L('Servis markazi','Сервис-центр');
@@ -6232,7 +6235,7 @@
     var items = [
       { pal:'g-sun', wide:true, tall:true, icon:'🛠️', title:cl(t().menuTechs), sub:t().menuTechsSub, badge:'🎬 ' + L('ANIMATSIYA','АНИМАЦИЯ'),
         count:t().itemsCount(totalIssues()), brand:L('Texnika','Техника'), action:function(el){ pzOpen('tech', el, function(){ push({ view:'home' }); }); } },
-      { pal:'g-market', wide:true, icon:'🛒', title:'Market', sub:L('Ehtiyot qismlar, eski va B/U texnika','Запчасти, старая и Б/У техника'), badge:'🔥 ' + L('YANGI','НОВОЕ'),
+      { pal:'g-market', wide:true, icon:'🛒', title:'Market', sub:L('Ehtiyot qismlar, B/U qismlar va B/U texnika','Запчасти, Б/У запчасти и Б/У техника'), badge:'🔥 ' + L('YANGI','НОВОЕ'),
         cta:'🛒 ' + L('Marketga kirish','В маркет') + ' ›', brand:'Market', action:function(el){ mkOpenPortal(el); } },
       { pal:'g-night', wide:true, icon:'🔍', title:L('Ustaxona','Мастерская'), sub:L('Ustaxona topish, xarita va buyurtma','Поиск мастерской, карта и заказ'),
         cta:'🔎 ' + L('Ochish','Открыть') + ' ›', brand:L('Ustaxona','Мастерская'), action:function(el){ pzOpen('hubU', el, function(){ push({ view:'hubUstaxona' }); }); } },
@@ -7345,13 +7348,15 @@
         '</button>' +
         '<div id="mkHomeOrders"></div>' +
         '<div class="mk-soon-row">' +
-          '<button class="mk-soon" data-soon="1" style="--i:0"><span class="ico">🧰</span><span class="chip">' + L('TEZ ORADA','СКОРО') + '</span><b>' + L('Eski texnika','Старая техника') + '</b><span class="d">' + L("Ehtiyot qism uchun texnika","Техника на запчасти") + '</span></button>' +
+          '<button class="mk-soon" id="mkOpenQism" style="--i:0"><span class="ico">🔩</span><span class="chip">' + L('FAOL','АКТИВНО') + '</span><b>' + L('B/U ehtiyot qismlar','Б/У запчасти') + '</b><span class="d">' + L("Ustalar sotadigan ishlatilgan qismlar","Б/У запчасти от мастеров") + '</span></button>' +
           '<button class="mk-soon" id="mkOpenBu" style="--i:1"><span class="ico">♻️</span><span class="chip">' + L('FAOL','АКТИВНО') + '</span><b>' + L('B/U texnika','Б/У техника') + '</b><span class="d">' + L("Ishlatilgan texnikani soting yoki toping","Продавайте и находите Б/У технику") + '</span></button>' +
         '</div>' +
       '</div>';
     document.getElementById('mkOpenParts').addEventListener('click', function(){ haptic('select'); push({ view:'marketCats' }); });
     mkRenderHomeOrders();
     adjCheckPending();
+    var qmBtn = document.getElementById('mkOpenQism');
+    if (qmBtn) qmBtn.addEventListener('click', function(){ haptic('select'); qmOpen(); });
     var buBtn = document.getElementById('mkOpenBu');
     if (buBtn) buBtn.addEventListener('click', function(){ haptic('select'); buOpen(); });
     mainView.querySelectorAll('[data-soon]').forEach(function(b){
@@ -9904,6 +9909,9 @@
     else if (entry.view === 'marketBu') renderBu();
     else if (entry.view === 'marketBuForm') renderBuForm();
     else if (entry.view === 'marketBuMy') renderBuMy();
+    else if (entry.view === 'marketQism') renderQism();
+    else if (entry.view === 'marketQismForm') renderQismForm();
+    else if (entry.view === 'marketQismMy') renderQismMy();
     else if (entry.view === 'foyd') renderFoyd();
     else if (entry.view === 'servis') renderServis();
     else if (entry.view === 'servisDet') renderServisDet();
@@ -11590,6 +11598,276 @@
           if (!confirm(L("E'lonni o'chirasizmi?","Удалить объявление?"))) return;
           haptic('tap');
           apiPost('/api/public/bu/delete', { init_data:getInitData(), id:parseInt(b.getAttribute('data-del'), 10) }).then(function(){ renderBuMy(); });
+        });
+      });
+    }).catch(function(){ list.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + t().orderErrGeneric + '</div>'; });
+  }
+
+  // ============================================================
+  //  🔩 B/U EHTIYOT QISMLAR — ro'yxatdan o'tgan ustalar sotadi, hamma ko'radi.
+  //  Filtr: texnika · model · qidiruv. «＋» faqat ustalar uchun: 2-3 rasm, texnika, qism, model,
+  //  narx, ma'lumot, manzil, telefon, Telegram. E'lon darhol chiqadi (admin keyin ham o'chira oladi).
+  // ============================================================
+  var QM_MIN = 2, QM_MAX = 3;
+  state.qm = { f:{ cat:'', model:'', q:'' }, items:null, models:[], me:null, form:null };
+
+  function qmPhoto(it, i){ return API_BASE + '/api/public/qism/photo?id=' + it.id + '&i=' + (i || 0); }
+  function qmTop(){ return state.stack[state.stack.length-1].view; }
+  function qmTgUrl(it){ return it.tg ? 'https://t.me/' + encodeURIComponent(String(it.tg).replace(/^@/, '')) : ''; }
+  function qmLoadMe(cb){
+    if (!getInitData() || !API_BASE) { state.qm.me = { is_master:false, items:[] }; cb(); return; }
+    apiGet('/api/public/qism/me?init_data=' + encodeURIComponent(getInitData())).then(function(r){
+      state.qm.me = (r && r.ok) ? r : { is_master:false, items:[] }; cb();
+    }).catch(function(){ state.qm.me = { is_master:false, items:[] }; cb(); });
+  }
+
+  function qmOpen(){
+    buInjectCss();
+    state.qm.items = null; state.qm.me = null;
+    push({ view:'marketQism' });
+  }
+
+  function qmModelOptions(sel){
+    var o = '<option value="">' + L('Barcha modellar','Все модели') + '</option>', seen = false;
+    (state.qm.models || []).forEach(function(m){
+      if (m.model === sel) seen = true;
+      o += '<option value="' + esc(m.model) + '"' + (m.model === sel ? ' selected' : '') + '>' + esc(m.model) + ' (' + m.n + ')</option>';
+    });
+    if (sel && !seen) o += '<option value="' + esc(sel) + '" selected>' + esc(sel) + '</option>';
+    return o;
+  }
+
+  function renderQism(){
+    buInjectCss();
+    var f = state.qm.f;
+    mainView.innerHTML =
+      '<div class="view mk-view">' +
+        '<div class="bu-top"><div class="mk-title">🔩 ' + L('B/U ehtiyot qismlar','Б/У запчасти') + '</div>' +
+        '<div class="bu-acts"><button type="button" class="bu-my" id="qmMyBtn">📋 ' + L("E'lonlarim","Мои") + '</button>' +
+        '<button type="button" class="bu-plus" id="qmAdd" aria-label="add">＋</button></div></div>' +
+        '<div class="bu-filter">' +
+          '<input class="bu-in full" id="qmQ" type="search" maxlength="60" placeholder="🔎 ' + esc(L("Qidirish: qism yoki model","Поиск: запчасть или модель")) + '" value="' + esc(f.q) + '">' +
+          '<select class="bu-sel" id="qmFCat">' + buCatOptions(f.cat, true) + '</select>' +
+          '<select class="bu-sel" id="qmFModel">' + qmModelOptions(f.model) + '</select>' +
+          ((f.cat || f.model || f.q) ? '<button type="button" class="bu-clear" id="qmFClr">✕ ' + L('Filtrni tozalash','Сбросить фильтр') + '</button>' : '') +
+        '</div>' +
+        '<div class="bu-count" id="qmCnt"></div>' +
+        '<div class="bu-list" id="qmList"><div class="mk-skel"></div><div class="mk-skel"></div></div>' +
+      '</div>';
+    var cat = document.getElementById('qmFCat'), mdl = document.getElementById('qmFModel'), q = document.getElementById('qmQ');
+    cat.addEventListener('change', function(){ f.cat = cat.value; f.model = ''; haptic('select'); renderQism(); });
+    mdl.addEventListener('change', function(){ f.model = mdl.value; haptic('select'); renderQism(); });
+    var qt = null;
+    q.addEventListener('input', function(){
+      clearTimeout(qt);
+      qt = setTimeout(function(){ f.q = q.value.trim(); qmFetch(false); }, 350);
+    });
+    var clr = document.getElementById('qmFClr');
+    if (clr) clr.addEventListener('click', function(){ f.cat = ''; f.model = ''; f.q = ''; haptic('tap'); renderQism(); });
+    document.getElementById('qmMyBtn').addEventListener('click', function(){ haptic('select'); qmGate(function(){ push({ view:'marketQismMy' }); }); });
+    document.getElementById('qmAdd').addEventListener('click', function(){
+      haptic('select');
+      qmGate(function(){
+        var m = (state.qm.me && state.qm.me.master) || {};
+        state.qm.form = { photos:[], cat:f.cat || '', nomi:'', model:f.model || '', narx:'', izoh:'',
+          telefon:m.telefon || '', viloyat:m.viloyat || '', tuman:m.tuman || '',
+          tg:(state.qm.me && state.qm.me.tg_username) || m.username || '', sent:false, busy:false };
+        push({ view:'marketQismForm' });
+      });
+    });
+    qmFetch(true);
+  }
+
+  // Faqat ro'yxatdan o'tgan ustalar uchun: bo'lmasa tushunarli xabar
+  function qmGate(ok){
+    var go = function(){
+      if (state.qm.me && state.qm.me.is_master) { ok(); return; }
+      alert(L("E'lon berish va «E'lonlarim» faqat ro'yxatdan o'tgan (tasdiqlangan) ustalar uchun.\n\nUsta bo'lib ro'yxatdan o'tish uchun Profil bo'limidan anketa to'ldiring.",
+              "Подавать объявления могут только зарегистрированные (подтверждённые) мастера.\n\nЧтобы стать мастером, заполните анкету в разделе «Профиль»."));
+    };
+    if (state.qm.me) go(); else qmLoadMe(go);
+  }
+
+  function qmFetch(withMe){
+    var f = state.qm.f, mine = JSON.stringify(f);
+    var qs = '?cat=' + encodeURIComponent(f.cat) + '&model=' + encodeURIComponent(f.model) + '&q=' + encodeURIComponent(f.q);
+    var seq = state.qm._seq = (state.qm._seq || 0) + 1;
+    if (withMe && !state.qm.me) qmLoadMe(function(){});
+    apiGet('/api/public/qism/list' + qs).then(function(r){
+      if (qmTop() !== 'marketQism' || seq !== state.qm._seq) return;
+      if (r && r.ok) {
+        var had = JSON.stringify((state.qm.models || []).map(function(m){ return m.model; }));
+        state.qm.models = r.models || [];
+        // model ro'yxati o'zgargan bo'lsa (faqat qayta chizmasdan) selectni yangilaymiz
+        var sel = document.getElementById('qmFModel');
+        if (sel && had !== JSON.stringify(state.qm.models.map(function(m){ return m.model; }))) sel.innerHTML = qmModelOptions(f.model);
+      }
+      qmDraw((r && r.items) || [], r && r.ok === false ? r.error : '');
+    }).catch(function(){
+      if (qmTop() !== 'marketQism') return;
+      qmDraw([], L("Internetni tekshirib, qayta urinib ko'ring","Проверьте интернет и повторите"));
+    });
+  }
+
+  function qmCardHTML(it, idx){
+    var ph = it.rasm_soni > 0 ? ' style="background-image:url(\'' + esc(qmPhoto(it, 0)) + '\')"' : '';
+    return '<button type="button" class="bu-card" data-qi="' + idx + '"><span class="bu-ph"' + ph + '>' + (it.rasm_soni > 0 ? '<i>📷 ' + it.rasm_soni + '</i>' : '🔩') + '</span>' +
+      '<span class="bu-inf"><span class="bu-mdl">' + esc(it.nomi) + '</span>' +
+      '<span class="bu-meta">' + esc(buCatName(it.cat_id)) + ' · ' + esc(it.model) + '</span>' +
+      '<span class="bu-meta">📍 ' + esc(it.viloyat_nom) + (it.tuman ? ', ' + esc(it.tuman) : '') + '</span>' +
+      '<span class="bu-prc">' + mkFmt(it.narx) + ' ' + L("so'm","сум") + '</span></span></button>';
+  }
+
+  function qmDraw(items, err){
+    state.qm.items = items;
+    var list = document.getElementById('qmList'), cnt = document.getElementById('qmCnt');
+    if (!list) return;
+    if (err) { list.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + esc(err) + '</div>'; return; }
+    if (cnt) cnt.textContent = items.length ? (L("E'lonlar: ","Объявлений: ") + items.length) : '';
+    if (!items.length) {
+      list.innerHTML = '<div class="bu-empty"><b>🔩</b>' + L("Hozircha e'lon topilmadi. Ustalar «＋» tugmasi orqali B/U ehtiyot qism e'lon qilishi mumkin.","Объявлений пока нет. Мастера могут добавить Б/У запчасть кнопкой «＋».") + '</div>';
+      return;
+    }
+    list.innerHTML = items.map(qmCardHTML).join('');
+    list.querySelectorAll('[data-qi]').forEach(function(b){
+      b.addEventListener('click', function(){ haptic('select'); qmDetail(items[parseInt(b.getAttribute('data-qi'), 10)]); });
+    });
+  }
+
+  function qmDetail(it){
+    var ov = document.createElement('div'); ov.className = 'bu-ov';
+    var imgs = ''; for (var i = 0; i < it.rasm_soni; i++) imgs += '<img loading="lazy" alt="" src="' + esc(qmPhoto(it, i)) + '">';
+    var tel = String(it.telefon || '').replace(/[^\d+]/g, ''), tgUrl = qmTgUrl(it);
+    ov.innerHTML = '<div class="bu-sheet"><button type="button" class="bu-x" aria-label="close">✕</button>' +
+      (imgs ? '<div class="bu-gal">' + imgs + '</div><div class="bu-dots">' + (it.rasm_soni > 1 ? '‹ ' + L("suring","листайте") + ' ›' : '') + '</div>' : '') +
+      '<div class="bu-det"><h3>' + esc(it.nomi) + '</h3><span class="bu-prc">' + mkFmt(it.narx) + ' ' + L("so'm","сум") + '</span>' +
+      '<div class="bu-row"><span>' + L('Texnika','Техника') + '</span><span>' + esc(buCatName(it.cat_id)) + '</span></div>' +
+      '<div class="bu-row"><span>' + L('Modeli','Модель') + '</span><span>' + esc(it.model) + '</span></div>' +
+      '<div class="bu-row"><span>' + L('Manzil','Адрес') + '</span><span style="text-align:right">' + esc(it.viloyat_nom) + (it.tuman ? ', ' + esc(it.tuman) : '') + '</span></div>' +
+      (it.usta ? '<div class="bu-row"><span>' + L('Usta','Мастер') + '</span><span>' + esc(it.usta) + '</span></div>' : '') +
+      '<div class="bu-row"><span>' + L('Telefon','Телефон') + '</span><span>' + esc(it.telefon) + '</span></div>' +
+      (it.tg ? '<div class="bu-row"><span>Telegram</span><span>@' + esc(String(it.tg).replace(/^@/, '')) + '</span></div>' : '') +
+      (it.izoh ? '<div class="bu-row"><span>' + L("Ma'lumot","Описание") + '</span><span style="text-align:right">' + esc(it.izoh) + '</span></div>' : '') +
+      '</div>' +
+      '<a class="bu-call" href="tel:' + esc(tel) + '">📞 ' + L("Qo'ng'iroq qilish","Позвонить") + '</a>' +
+      (tgUrl ? '<a class="bu-call" id="qmTg" href="' + esc(tgUrl) + '" style="background:linear-gradient(135deg,#38bdf8,#0b6fa4);color:#fff">✈️ ' + L("Telegramda yozish","Написать в Telegram") + '</a>' : '') +
+      '</div>';
+    document.body.appendChild(ov);
+    var close = function(){ ov.remove(); };
+    ov.addEventListener('click', function(e){ if (e.target === ov) close(); });
+    ov.querySelector('.bu-x').addEventListener('click', close);
+    var tgA = ov.querySelector('#qmTg');
+    if (tgA) tgA.addEventListener('click', function(e){
+      if (tg && tg.openTelegramLink) { e.preventDefault(); try { tg.openTelegramLink(tgUrl); } catch(x){ window.open(tgUrl, '_blank'); } }
+    });
+  }
+
+  function renderQismForm(){
+    buInjectCss();
+    var F = state.qm.form || (state.qm.form = { photos:[], cat:'', nomi:'', model:'', narx:'', izoh:'', telefon:'', viloyat:'', tuman:'', tg:'', sent:false, busy:false });
+    if (F.sent) {
+      mainView.innerHTML = '<div class="view mk-view"><div class="bu-empty" style="margin-top:20px"><b>✅</b><div style="font-size:16px;font-weight:800;margin-bottom:6px">' + L("E'lon joylandi!","Объявление опубликовано!") + '</div>' +
+        L("E'loningiz B/U ehtiyot qismlar bo'limida ko'rinmoqda. Sotilgach «E'lonlarim» orqali o'chirib qo'ying.","Ваше объявление уже в разделе Б/У запчасти. После продажи удалите его в «Мои».") + '</div>' +
+        '<button type="button" class="btn-primary bu-send" id="qmDone">' + L("E'lonlarga qaytish","К объявлениям") + '</button></div>';
+      document.getElementById('qmDone').addEventListener('click', function(){ haptic('select'); state.qm.form = null; state.qm.items = null; pop(); });
+      return;
+    }
+    if (!state.bu.regions) { buRegions(function(){ if (qmTop() === 'marketQismForm') renderQismForm(); }); }
+    var slots = '';
+    for (var i = 0; i < F.photos.length; i++) slots += '<div class="bu-up has" style="background-image:url(\'' + F.photos[i] + '\')"><button type="button" data-rm="' + i + '">✕</button></div>';
+    if (F.photos.length < QM_MAX) slots += '<button type="button" class="bu-up" id="qmAddPh">📷<span style="font-size:11px;position:absolute;bottom:6px">' + L("Qo'shish","Добавить") + '</span></button>';
+    mainView.innerHTML =
+      '<div class="view mk-view"><div class="mk-title">＋ ' + L("B/U ehtiyot qism sotish","Продать Б/У запчасть") + '</div>' +
+      '<span class="bu-lbl">📷 ' + L("Rasmlar","Фото") + ' <em>(' + QM_MIN + '–' + QM_MAX + ')</em> — <span>' + F.photos.length + '/' + QM_MAX + '</span></span>' +
+      '<div class="bu-ups">' + slots + '</div>' +
+      '<input type="file" id="qmFile" accept="image/*" multiple style="display:none">' +
+      '<label class="bu-lbl">' + L("Texnika turi","Тип техники") + '</label><select class="bu-sel" id="qmCat">' + buCatOptions(F.cat, false) + '</select>' +
+      '<label class="bu-lbl">' + L("Qism nomi","Название запчасти") + '</label><input class="bu-in" id="qmNomi" maxlength="80" placeholder="' + esc(L("Masalan: Asosiy plata, Kompressor","Например: Основная плата, Компрессор")) + '" value="' + esc(F.nomi) + '">' +
+      '<label class="bu-lbl">' + L("Modeli","Модель") + '</label><input class="bu-in" id="qmModel" maxlength="80" placeholder="' + esc(L("Masalan: Samsung UE43T5300","Например: Samsung UE43T5300")) + '" value="' + esc(F.model) + '">' +
+      '<label class="bu-lbl">' + L("Narxi (so'm)","Цена (сум)") + '</label><input class="bu-in" id="qmNarx" inputmode="numeric" placeholder="250 000" value="' + esc(F.narx) + '">' +
+      '<label class="bu-lbl">' + L("Ma'lumot","Описание") + ' <em>(' + L("ixtiyoriy","необязательно") + ')</em></label><textarea class="bu-ta" id="qmIzoh" maxlength="500" placeholder="' + esc(L("Holati, qaysi texnikadan olingan, kafolat...","Состояние, с какой техники снята, гарантия...")) + '">' + esc(F.izoh) + '</textarea>' +
+      '<label class="bu-lbl">' + L("Viloyat","Область") + '</label><select class="bu-sel" id="qmVil">' + buRegionOptions(F.viloyat, false) + '</select>' +
+      '<label class="bu-lbl">' + L("Tuman","Район") + '</label><select class="bu-sel" id="qmTum"' + (F.viloyat ? '' : ' disabled') + '>' + buTumanOptions(F.viloyat, F.tuman, false) + '</select>' +
+      '<label class="bu-lbl">' + L("Telefon raqam","Номер телефона") + '</label><input class="bu-in" id="qmTel" type="tel" inputmode="tel" maxlength="20" placeholder="+998 90 123 45 67" value="' + esc(F.telefon) + '">' +
+      '<label class="bu-lbl">Telegram <em>(' + L("xaridor yozishi uchun","чтобы покупатель мог написать") + ')</em></label><input class="bu-in" id="qmTg" maxlength="33" autocapitalize="off" placeholder="@username" value="' + esc(F.tg ? '@' + String(F.tg).replace(/^@/, '') : '') + '">' +
+      '<div class="bu-err" id="qmErr"></div>' +
+      '<button type="button" class="btn-primary bu-send" id="qmSend">📨 ' + L("E'lon berish","Опубликовать") + '</button></div>';
+
+    var $ = function(id){ return document.getElementById(id); };
+    var err = function(m){ $('qmErr').textContent = m || ''; };
+    $('qmCat').addEventListener('change', function(){ F.cat = this.value; });
+    $('qmNomi').addEventListener('input', function(){ F.nomi = this.value; });
+    $('qmModel').addEventListener('input', function(){ F.model = this.value; });
+    $('qmIzoh').addEventListener('input', function(){ F.izoh = this.value; });
+    $('qmTel').addEventListener('input', function(){ F.telefon = this.value; });
+    $('qmTel').addEventListener('focus', function(){ if (!this.value) { this.value = '+998 '; F.telefon = this.value; } });
+    $('qmTg').addEventListener('input', function(){ F.tg = this.value.replace(/^@/, '').replace(/[^A-Za-z0-9_]/g, ''); });
+    $('qmNarx').addEventListener('input', function(){ var d = this.value.replace(/\D/g, '').slice(0, 11); this.value = d ? mkFmt(d) : ''; F.narx = this.value; });
+    $('qmVil').addEventListener('change', function(){ F.viloyat = this.value; F.tuman = ''; $('qmTum').innerHTML = buTumanOptions(F.viloyat, '', false); $('qmTum').disabled = !F.viloyat; });
+    $('qmTum').addEventListener('change', function(){ F.tuman = this.value; });
+
+    var addBtn = $('qmAddPh'), fileIn = $('qmFile');
+    if (addBtn) addBtn.addEventListener('click', function(){ haptic('tap'); fileIn.click(); });
+    fileIn.addEventListener('change', function(){
+      var files = Array.prototype.slice.call(fileIn.files || [], 0, QM_MAX - F.photos.length);
+      if (!files.length) return;
+      err(L("Rasmlar tayyorlanmoqda...","Подготовка фото..."));
+      var chain = Promise.resolve();
+      files.forEach(function(fl){ chain = chain.then(function(){ return buCompress(fl).then(function(d){ F.photos.push(d); }).catch(function(){}); }); });
+      chain.then(function(){ renderQismForm(); });
+    });
+    mainView.querySelectorAll('[data-rm]').forEach(function(b){
+      b.addEventListener('click', function(){ haptic('tap'); F.photos.splice(parseInt(b.getAttribute('data-rm'), 10), 1); renderQismForm(); });
+    });
+
+    $('qmSend').addEventListener('click', function(){
+      if (F.busy) return;
+      if (F.photos.length < QM_MIN) { err(L("Kamida " + QM_MIN + " ta rasm yuklang","Загрузите минимум " + QM_MIN + " фото")); return; }
+      if (!F.cat) { err(L("Texnika turini tanlang","Выберите тип техники")); return; }
+      if (F.nomi.trim().length < 2) { err(L("Qism nomini kiriting","Введите название запчасти")); return; }
+      if (F.model.trim().length < 2) { err(L("Model nomini kiriting","Введите модель")); return; }
+      if (!F.narx.replace(/\D/g, '')) { err(L("Narxni kiriting","Введите цену")); return; }
+      if (!F.viloyat) { err(L("Viloyatni tanlang","Выберите область")); return; }
+      if (!F.tuman) { err(L("Tumanni tanlang","Выберите район")); return; }
+      if (F.telefon.replace(/\D/g, '').length < 9) { err(L("Telefon raqamini to'liq kiriting","Введите номер полностью")); return; }
+      if (F.tg && !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(F.tg)) { err(L("Telegram username noto'g'ri (kamida 5 belgi)","Неверный Telegram username (минимум 5 символов)")); return; }
+      if (!getInitData()) { err(L("Iltimos, ilovani Telegram ichidan oching.","Откройте приложение внутри Telegram.")); return; }
+      err(''); F.busy = true;
+      var btn = $('qmSend'); btn.disabled = true; btn.textContent = L("Yuborilmoqda...","Отправка...");
+      apiPost('/api/public/qism/create', {
+        init_data:getInitData(), cat_id:F.cat, nomi:F.nomi.trim(), model:F.model.trim(), narx:F.narx.replace(/\D/g, ''),
+        izoh:F.izoh.trim(), viloyat:F.viloyat, tuman:F.tuman, telefon:F.telefon.trim(), tg:F.tg || '', photos:F.photos
+      }).then(function(res){
+        F.busy = false;
+        if (res.data && res.data.ok) { haptic('ok'); F.sent = true; F.photos = []; state.qm.me = null; renderQismForm(); }
+        else { btn.disabled = false; btn.textContent = '📨 ' + L("E'lon berish","Опубликовать"); err((res.data && res.data.error) || t().orderErrGeneric); }
+      }).catch(function(){
+        F.busy = false; btn.disabled = false; btn.textContent = '📨 ' + L("E'lon berish","Опубликовать"); err(t().orderErrGeneric);
+      });
+    });
+  }
+
+  function renderQismMy(){
+    buInjectCss();
+    mainView.innerHTML = '<div class="view mk-view"><div class="mk-title">📋 ' + L("Mening e'lonlarim","Мои объявления") + '</div><div class="bu-list" id="qmMyList"><div class="mk-skel"></div></div></div>';
+    var list = document.getElementById('qmMyList');
+    if (!getInitData()) { list.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + L("Ilovani Telegram ichidan oching.","Откройте приложение внутри Telegram.") + '</div>'; return; }
+    apiGet('/api/public/qism/me?init_data=' + encodeURIComponent(getInitData())).then(function(r){
+      if (qmTop() !== 'marketQismMy') return;
+      var items = (r && r.items) || [];
+      if (!items.length) { list.innerHTML = '<div class="bu-empty"><b>📭</b>' + L("Sizda hali e'lon yo'q.","У вас пока нет объявлений.") + '</div>'; return; }
+      list.innerHTML = items.map(function(it){
+        var ph = it.rasm_soni > 0 ? ' style="background-image:url(\'' + esc(qmPhoto(it, 0)) + '\')"' : '';
+        return '<div class="bu-card"><span class="bu-ph"' + ph + '>' + (ph ? '' : '🔩') + '</span><span class="bu-inf"><span class="bu-mdl">' + esc(it.nomi) + '</span>' +
+          '<span class="bu-meta">' + esc(buCatName(it.cat_id)) + ' · ' + esc(it.model) + '</span><span><span class="bu-badge tasdiqlandi">' + L("✅ Faol","✅ Активно") + '</span></span>' +
+          '<span class="bu-prc">' + mkFmt(it.narx) + ' ' + L("so'm","сум") + '</span>' +
+          '<button type="button" class="bu-del" data-del="' + it.id + '">🗑 ' + L("O'chirish (sotildi)","Удалить (продано)") + '</button></span></div>';
+      }).join('');
+      list.querySelectorAll('[data-del]').forEach(function(b){
+        b.addEventListener('click', function(){
+          if (!confirm(L("E'lonni o'chirasizmi?","Удалить объявление?"))) return;
+          haptic('tap');
+          apiPost('/api/public/qism/delete', { init_data:getInitData(), id:parseInt(b.getAttribute('data-del'), 10) }).then(function(){ state.qm.items = null; renderQismMy(); });
         });
       });
     }).catch(function(){ list.innerHTML = '<div class="bu-empty"><b>⚠️</b>' + t().orderErrGeneric + '</div>'; });
