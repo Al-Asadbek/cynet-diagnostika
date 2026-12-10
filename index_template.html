@@ -1760,6 +1760,80 @@ body.intro-on .tile{ animation-play-state:paused; }
 .pz-hubK.in .gear{ animation:pz-sweep 6s linear infinite; }
 .pz-hubK .orb{ transform-box:view-box; transform-origin:60px 60px; opacity:0; fill:var(--b); stroke:none; }
 .pz-hubK.in .orb{ opacity:1; animation:pz-sweep 2.2s .9s linear infinite; }
+
+/* ============================================================
+   🎄 YANGI YIL 2027 — bayram bezagi (qor, girlyanda, yuqori burchakda 2026 → 2027)
+   O'chirish: .ny-year va #nySnow elementlarini olib tashlang yoki shu blokni o'chiring.
+============================================================ */
+.ny-year{
+  position:relative; flex-shrink:0; display:inline-flex; align-items:center; gap:3px;
+  height:30px; padding:0 9px 0 7px; border-radius:10px; cursor:pointer;
+  background:linear-gradient(135deg, rgba(255,214,102,.20), rgba(255,98,89,.16));
+  border:1px solid rgba(255,214,102,.55);
+  box-shadow:0 0 0 1px rgba(255,214,102,.08), 0 0 14px rgba(255,214,102,.22);
+  font:800 12.5px/1 var(--font-mono, monospace); letter-spacing:.04em; color:#ffe9a8;
+  animation:ny-glow 3.2s ease-in-out infinite;
+  -webkit-user-select:none; user-select:none;
+}
+.ny-year .ny-fl{ font-size:11px; line-height:1; animation:ny-spin 9s linear infinite; }
+.ny-year .ny-num{ display:inline-flex; align-items:center; font-variant-numeric:tabular-nums; }
+.ny-year .ny-roll{ display:inline-block; height:1em; line-height:1em; overflow:hidden; vertical-align:top; }
+.ny-year .ny-col{ display:flex; flex-direction:column; transition:transform .7s cubic-bezier(.65,0,.25,1); will-change:transform; }
+.ny-year .ny-col i{ font-style:normal; display:block; height:1em; line-height:1em; }
+.ny-year.ny-new{ color:#fff3c4; }
+.ny-year:active{ transform:scale(.94); }
+.ny-year.snow-off .ny-fl{ opacity:.35; animation:none; }
+@keyframes ny-glow{ 0%,100%{ box-shadow:0 0 0 1px rgba(255,214,102,.08), 0 0 10px rgba(255,214,102,.18);} 50%{ box-shadow:0 0 0 1px rgba(255,214,102,.14), 0 0 20px rgba(255,214,102,.42);} }
+@keyframes ny-spin{ to{ transform:rotate(360deg); } }
+
+/* girlyanda — yuqori panelning pastki chetida yonib-o'chib turuvchi chiroqlar */
+.topbar{ position:sticky; }
+.topbar::before, .topbar::after{
+  content:""; position:absolute; left:0; right:0; bottom:-5px; height:10px; pointer-events:none; z-index:1;
+}
+.topbar::before{
+  background:
+    radial-gradient(circle 2.6px at 8px 5px, #ff5d5d 96%, transparent 100%) 0 0/48px 10px repeat-x,
+    radial-gradient(circle 2.6px at 8px 5px, #4fd8c9 96%, transparent 100%) 24px 0/48px 10px repeat-x;
+  filter:drop-shadow(0 0 3px rgba(255,93,93,.7));
+  animation:ny-tw-a 1.8s ease-in-out infinite;
+}
+.topbar::after{
+  background:
+    radial-gradient(circle 2.6px at 8px 5px, #ffd166 96%, transparent 100%) 12px 0/48px 10px repeat-x,
+    radial-gradient(circle 2.6px at 8px 5px, #7cf08d 96%, transparent 100%) 36px 0/48px 10px repeat-x;
+  filter:drop-shadow(0 0 3px rgba(255,209,102,.7));
+  animation:ny-tw-b 1.8s ease-in-out infinite;
+}
+@keyframes ny-tw-a{ 0%,100%{opacity:1} 50%{opacity:.25} }
+@keyframes ny-tw-b{ 0%,100%{opacity:.25} 50%{opacity:1} }
+.brand .dot{ background:#ffd166 !important; box-shadow:0 0 0 3px rgba(255,209,102,.18) !important; }
+
+/* qor */
+#nySnow{ position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:12; }
+body.ny-snow-off #nySnow{ display:none; }
+
+/* bosh sahifadagi tabrik tasmasi */
+.ny-banner{
+  margin:10px 0 2px; padding:10px 14px; border-radius:14px; font-size:13.5px; font-weight:700; line-height:1.35;
+  color:#ffe9a8; text-align:center;
+  background:linear-gradient(135deg, rgba(255,98,89,.16), rgba(255,214,102,.14));
+  border:1px dashed rgba(255,214,102,.45);
+}
+.ny-banner b{ color:#fff; }
+
+@media (max-width:420px){
+  .topbar{ gap:6px; }
+  .ny-year{ height:28px; padding:0 6px; font-size:11px; border-radius:9px; }
+  .ny-year .ny-fl{ display:none; }
+  .brand-text b{ font-size:13.5px; }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .ny-year, .ny-year .ny-fl, .topbar::before, .topbar::after{ animation:none !important; }
+  .ny-year .ny-col{ transition:none; }
+  #nySnow{ display:none; }
+}
 </style>
 </head>
 <body>
@@ -1843,6 +1917,7 @@ body.intro-on .tile{ animation-play-state:paused; }
     <span class="ad-cta" id="adCta">Joylash ›</span>
   </div>
 </div>
+<canvas id="nySnow" aria-hidden="true"></canvas>
 <div id="app">
   <div class="topbar">
     <button class="back-btn" id="backBtn" aria-label="Orqaga">←</button>
@@ -1859,6 +1934,7 @@ body.intro-on .tile{ animation-play-state:paused; }
       <button class="lang-cur" id="langCur" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Til / Language"></button>
       <div class="lang-menu" id="langMenu" role="menu"></div>
     </div>
+    <div class="ny-year" id="nyYear" role="button" tabindex="0" aria-label="2026" title="Yangi yil · qorni yoqish/o'chirish"><span class="ny-fl" aria-hidden="true">❄</span><span class="ny-num"><span class="ny-d">202</span><span class="ny-roll"><span class="ny-col" id="nyCol"><i>6</i><i>7</i><i>6</i></span></span></span></div>
   </div>
   <div class="crumbrail" id="crumbrail"></div>
   <main id="mainView"></main>
@@ -1866,6 +1942,6 @@ body.intro-on .tile{ animation-play-state:paused; }
 
 <script id="APP_DATA" type="application/json">__DATA_PLACEHOLDER__</script>
 <script id="API_BASE" type="application/json">"__API_BASE_URL__"</script>
-<script src="app.js?v=20261205of1"></script>
+<script src="app.js?v=20261210ny1"></script>
 </body>
 </html>
