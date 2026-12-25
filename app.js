@@ -1155,6 +1155,9 @@
     if (entry.view === 'device') return null;
     if (entry.view === 'deviceHistoryForm') return L('Yozuv','Запись');
     if (entry.view === 'deviceReminderForm') return L('Eslatma','Напоминание');
+    if (entry.view === 'fw') return L('Proshivkalar', 'Прошивки');
+    if (entry.view === 'fwForm') return L("Qo'shish", 'Добавить');
+    if (entry.view === 'fwMy') return L('Mening proshivkalarim', 'Мои прошивки');
     if (entry.view === 'market') return 'Market';
     if (entry.view === 'marketBu') return L('B/U texnika','Б/У техника');
     if (entry.view === 'marketBuForm') return L("E'lon berish",'Подать объявление');
@@ -1864,6 +1867,7 @@
 
     pfBindMasterTop(m);
     pfQismBox();
+    fwProfile();
 
     mainView.querySelector('#availToggle').querySelectorAll('.avail-opt').forEach(function(btn){
       btn.addEventListener('click', function(){
@@ -3381,6 +3385,7 @@
       '</div>' +
       '</div>';
 
+    fwProfile();
     mainView.querySelector('#btnUserOrders').addEventListener('click', function(){
       haptic('select');
       push({ view:'profileUserOrders', offset: 0 });
@@ -7379,6 +7384,10 @@
         '</div>' +
       '</div>';
     document.getElementById('mkOpenParts').addEventListener('click', function(){ haptic('select'); push({ view:'marketCats' }); });
+    mainView.querySelector('.mk-view').insertAdjacentHTML('beforeend',
+      '<button class="row" id="mkOpenFw" style="margin-top:12px"><span class="idx">💾</span><span class="lbl">' +
+      L('Proshivkalar', 'Прошивки') + '</span><span class="chev">→</span></button>');
+    document.getElementById('mkOpenFw').addEventListener('click', fwOpen);
     mkRenderHomeOrders();
     adjCheckPending();
     var qmBtn = document.getElementById('mkOpenQism');
@@ -7394,6 +7403,277 @@
       Object.keys(ov.counts || {}).forEach(function(k){ total += ov.counts[k]; if (ov.counts[k] > 0) n++; });
       setTimeout(function(){ mkCountUp(document.getElementById('mkTotal'), total); mkCountUp(document.getElementById('mkCatN'), n); }, 900);
     });
+  }
+
+  // ================= MARKET → PROSHIVKALAR =================
+  var fwState = { q:'', cat:'' };
+
+  function fwCss(){
+    if (document.getElementById('fwCss')) return;
+    var s = document.createElement('style'); s.id = 'fwCss';
+    s.textContent =
+      '.fw-input{width:100%;box-sizing:border-box;background:var(--bg-panel);border:1px solid var(--border);border-radius:11px;padding:12px 14px;margin:4px 0 12px;color:var(--text-1);font-size:14px;font-family:var(--font-body)}' +
+      '.fw-lbl{display:block;font-size:12px;color:var(--text-2)}' +
+      '.fw-chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:10px;margin-bottom:6px}' +
+      '.fw-chip{flex:0 0 auto;padding:8px 12px;border-radius:20px;border:1px solid var(--border);background:var(--bg-panel);color:var(--text-2);font-size:12.5px;white-space:nowrap}' +
+      '.fw-chip.on{background:var(--amber);border-color:var(--amber);color:#191008;font-weight:700}' +
+      '.fw-btn{width:100%;padding:12px;border-radius:11px;font-weight:600;font-size:13px;margin-top:9px}' +
+      '.fw-title{font-weight:700;font-size:15px;color:var(--text-1);margin-bottom:6px;word-break:break-word}' +
+      '.fw-price{font-weight:800;font-size:15px;color:var(--amber);margin-top:6px}' +
+      '.fw-card{margin-top:10px;padding:12px;border:1px dashed var(--amber);border-radius:11px;text-align:center}' +
+      '.fw-card b{display:block;font-size:19px;letter-spacing:1px;color:var(--text-1);margin:5px 0;user-select:all}' +
+      '.fw-plus{position:fixed;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--amber);color:#191008;font-size:30px;line-height:1;z-index:40;box-shadow:0 8px 24px rgba(0,0,0,.45)}' +
+      '.fw-view{padding-bottom:90px}';
+    document.head.appendChild(s);
+  }
+
+  function fwMoney(n){ return n ? mkFmt(n) + ' ' + L("so'm", 'сум') : L('Bepul', 'Бесплатно'); }
+  function fwAlert(text){ if (tg && tg.showAlert) { try { tg.showAlert(text); return; } catch(e){} } alert(text); }
+  function fwApi(action, body){
+    body = body || {}; body.init_data = getInitData();
+    return apiPost('/api/public/fw/' + action, body).then(function(res){
+      var d = res.data || {};
+      if (!d.ok) throw new Error(d.error || L('Xatolik yuz berdi', 'Произошла ошибка'));
+      return d;
+    }, function(){ throw new Error(L("Server bilan aloqa yo'q", 'Нет связи с сервером')); });
+  }
+  function fwReady(box){
+    if (!API_BASE) { box.innerHTML = '<div class="empty">' + t().topishApiMissing + '</div>'; return false; }
+    if (!getInitData()) { box.innerHTML = '<div class="empty">' + t().topishNoInitData + '</div>'; return false; }
+    return true;
+  }
+  function fwRow(k, v){ return v ? '<div class="summary-row"><span class="k">' + k + '</span><span class="v">' + esc(v) + '</span></div>' : ''; }
+  function fwHolat(s){
+    return s === 'tasdiqlandi' ? '✅ ' + L('Tasdiqlangan', 'Подтверждено') :
+      s === 'rad' ? '❌ ' + L('Rad etilgan', 'Отклонено') : '⏳ ' + L('Kutilmoqda', 'Ожидает');
+  }
+  function fwOpen(){ haptic('select'); push({ view:'fw' }); }
+
+  function renderFw(){
+    fwCss();
+    mainView.innerHTML =
+      '<div class="view fw-view"><div class="list-title">💾 ' + L('Proshivkalar', 'Прошивки') + '</div>' +
+      '<input class="fw-input" id="fwQ" maxlength="60" placeholder="🔎 ' + L('Model, shassi yoki main code...', 'Модель, шасси или main code...') + '" value="' + esc(fwState.q) + '">' +
+      '<div class="fw-chips" id="fwChips"></div>' +
+      '<button class="row" id="fwMine"><span class="idx">📊</span><span class="lbl">' + L("Mening proshivkalarim va xaridlarim", 'Мои прошивки и покупки') + '</span><span class="chev">→</span></button>' +
+      '<div id="fwList" style="margin-top:12px"><div class="empty">' + L('Yuklanmoqda...', 'Загрузка...') + '</div></div>' +
+      '<div id="fwPlusBox"></div></div>';
+    var list = mainView.querySelector('#fwList');
+    mainView.querySelector('#fwMine').addEventListener('click', function(){ haptic('select'); push({ view:'fwMy' }); });
+    if (!fwReady(list)) return;
+    var timer = null, seq = 0;
+
+    function chips(cats){
+      var box = mainView.querySelector('#fwChips'); if (!box || box.firstChild) return;
+      [''].concat(cats).forEach(function(c){
+        var b = document.createElement('button');
+        b.className = 'fw-chip' + (c === fwState.cat ? ' on' : '');
+        b.textContent = c || L('Barchasi', 'Все');
+        b.addEventListener('click', function(){
+          haptic('select'); fwState.cat = c;
+          box.querySelectorAll('.fw-chip').forEach(function(x){ x.classList.toggle('on', x === b); });
+          load();
+        });
+        box.appendChild(b);
+      });
+    }
+
+    function load(){
+      var my = ++seq;
+      fwApi('list', { q: fwState.q, kategoriya: fwState.cat }).then(function(d){
+        if (my !== seq || !list.isConnected) return;
+        chips(d.categories);
+        var plus = mainView.querySelector('#fwPlusBox');
+        if (d.can_post && !plus.firstChild) {
+          plus.innerHTML = '<button class="fw-plus" aria-label="' + L("Proshivka qo'shish", 'Добавить прошивку') + '">+</button>';
+          plus.firstChild.addEventListener('click', function(){ haptic('select'); push({ view:'fwForm', cats: d.categories, f: {} }); });
+        }
+        if (!d.items.length) { list.innerHTML = '<div class="empty">' + L('Proshivka topilmadi', 'Прошивки не найдены') + '</div>'; return; }
+        list.innerHTML = '';
+        d.items.forEach(function(it){ list.appendChild(fwItem(it, load)); });
+      }).catch(function(e){ if (my === seq && list.isConnected) list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }
+
+    mainView.querySelector('#fwQ').addEventListener('input', function(ev){
+      fwState.q = ev.target.value; clearTimeout(timer); timer = setTimeout(load, 350);
+    });
+    load();
+  }
+
+  function fwItem(it, reload){
+    var el = document.createElement('div'); el.className = 'panel';
+    var free = !it.narx, ready = free || it.own || it.holat === 'tasdiqlandi';
+    el.innerHTML =
+      '<p class="fw-title">' + esc(it.model) + '</p>' +
+      fwRow(L('Texnika', 'Техника'), it.kategoriya) + fwRow(L('Shassi', 'Шасси'), it.shassi) +
+      fwRow('Main code', it.main_code) + fwRow(L('Fayl', 'Файл'), [it.file_name, it.size].filter(Boolean).join(' · ')) +
+      fwRow(L('Usta', 'Мастер'), it.usta) + fwRow(L('Olganlar', 'Получили'), String(it.count)) +
+      (it.izoh ? '<p class="ptext">📝 ' + esc(it.izoh) + '</p>' : '') +
+      '<div class="fw-price">' + fwMoney(it.narx) + '</div><div class="fw-act"></div>';
+    var act = el.querySelector('.fw-act');
+
+    function button(label, cls, fn){
+      var b = document.createElement('button'); b.className = cls + ' fw-btn'; b.textContent = label;
+      b.addEventListener('click', function(){ haptic('select'); fn(b); });
+      act.appendChild(b); return b;
+    }
+    function waiting(){
+      act.innerHTML = '<div class="fw-card">⏳ ' + L('Chek ustaga yuborildi. Tasdiqlashi bilan fayl bot chatiga keladi.', 'Чек отправлен мастеру. После подтверждения файл придёт в чат с ботом.') + '</div>';
+    }
+
+    if (ready) {
+      button('⬇️ ' + L('Botga yuborish', 'Отправить в бот'), 'btn-primary', function(b){
+        b.disabled = true;
+        fwApi('get', { id: it.id }).then(function(){ haptic('ok'); fwAlert(L('✅ Fayl bot chatiga yuborildi', '✅ Файл отправлен в чат с ботом')); })
+          .catch(function(e){ fwAlert(e.message); }).then(function(){ b.disabled = false; });
+      });
+    } else if (it.holat === 'yangi') {
+      waiting();
+    } else {
+      button('💳 ' + L('Karta raqami', 'Номер карты'), 'btn-primary', function(b){
+        b.disabled = true;
+        fwApi('card', { id: it.id }).then(function(c){
+          var nice = String(c.karta).replace(/(\d{4})(?=\d)/g, '$1 ');
+          act.innerHTML = '<div class="fw-card">' + L("Shu kartaga o'tkazing", 'Переведите на эту карту') +
+            '<b>' + esc(nice) + '</b>' + (c.egasi ? esc(c.egasi) + '<br>' : '') + '<span class="fw-price">' + fwMoney(c.narx) + '</span></div>' +
+            '<p class="note">' + L("Pul to'g'ridan-to'g'ri ustaga o'tadi. Faylni usta to'lovni tasdiqlagach olasiz.", 'Деньги идут напрямую мастеру. Файл придёт после подтверждения оплаты мастером.') + '</p>';
+          button('📋 ' + L('Karta raqamini nusxalash', 'Скопировать номер'), 'btn-ghost', function(){ rcCopy(c.karta); });
+          var file = document.createElement('input'); file.type = 'file'; file.accept = 'image/*'; file.style.display = 'none';
+          act.appendChild(file);
+          var send = button('📤 ' + L('Chekni yuborish', 'Отправить чек'), 'btn-primary', function(){ file.click(); });
+          file.addEventListener('change', function(){
+            var f = file.files && file.files[0]; file.value = ''; if (!f) return;
+            send.disabled = true; send.textContent = '⏳ ' + L('Yuborilmoqda...', 'Отправляется...');
+            function fail(msg){ fwAlert(msg); send.disabled = false; send.textContent = '📤 ' + L('Chekni yuborish', 'Отправить чек'); }
+            rcCompress(f, function(dataUrl){
+              if (!dataUrl) { fail(L("Rasmni o'qib bo'lmadi", 'Не удалось прочитать фото')); return; }
+              fwApi('receipt', { id: it.id, image: dataUrl }).then(function(){ haptic('ok'); waiting(); }).catch(function(e){ fail(e.message); });
+            });
+          });
+        }).catch(function(e){ b.disabled = false; fwAlert(e.message); });
+      });
+      if (it.holat === 'rad') act.insertAdjacentHTML('afterbegin', '<p class="note">❌ ' + L('Oldingi chek tasdiqlanmagan', 'Прошлый чек не подтверждён') + '</p>');
+    }
+    return el;
+  }
+
+  function renderFwForm(entry){
+    fwCss();
+    var f = entry.f;
+    function input(key, label, ph, extra){
+      return '<label class="fw-lbl">' + label + '<input class="fw-input" data-k="' + key + '" placeholder="' + ph + '" value="' + esc(f[key] || '') + '" ' + (extra || 'maxlength="60"') + '></label>';
+    }
+    mainView.innerHTML =
+      '<div class="view"><div class="list-title">➕ ' + L("Proshivka qo'shish", 'Добавить прошивку') + '</div>' +
+      '<label class="fw-lbl">' + L('Texnika turi', 'Тип техники') + '<select class="fw-input" data-k="kategoriya"><option value="">' + L('Tanlang', 'Выберите') + '</option>' +
+      entry.cats.map(function(c){ return '<option' + (c === f.kategoriya ? ' selected' : '') + ' value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+      input('model', L('Model', 'Модель'), 'Samsung UE43AU7100') +
+      input('shassi', L('Shassi raqami', 'Номер шасси'), 'BN41-02844A') +
+      input('main_code', 'Model main code', 'BN94-16822B') +
+      input('izoh', L('Izoh (ixtiyoriy)', 'Комментарий (необязательно)'), L("Qaysi nosozlikka, qanday yoziladi", 'Какая неисправность, как прошивать'), 'maxlength="400"') +
+      '<div class="fw-chips"><button class="fw-chip" data-pay="0">🆓 ' + L('Pulsiz', 'Бесплатно') + '</button><button class="fw-chip" data-pay="1">💰 ' + L('Pullik', 'Платно') + '</button></div>' +
+      '<div id="fwPaid">' +
+      input('narx', L("Narxi (so'm)", 'Цена (сум)'), '50000', 'inputmode="numeric" maxlength="11"') +
+      input('karta', L('Karta raqami', 'Номер карты'), '8600 0000 0000 0000', 'inputmode="numeric" maxlength="19"') +
+      input('karta_egasi', L('Karta egasi (ixtiyoriy)', 'Владелец карты (необязательно)'), '') +
+      '</div>' +
+      '<button class="btn-primary fw-btn" id="fwSave">' + L('Davom etish — faylni botga yuborish', 'Далее — отправить файл в бот') + '</button></div>';
+
+    function paint(){
+      mainView.querySelectorAll('[data-pay]').forEach(function(b){ b.classList.toggle('on', f.pullik === (b.getAttribute('data-pay') === '1')); });
+      mainView.querySelector('#fwPaid').style.display = f.pullik ? 'block' : 'none';
+    }
+    mainView.querySelectorAll('[data-pay]').forEach(function(b){
+      b.addEventListener('click', function(){ haptic('select'); f.pullik = b.getAttribute('data-pay') === '1'; paint(); });
+    });
+    mainView.querySelectorAll('[data-k]').forEach(function(el){
+      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function(){ f[el.getAttribute('data-k')] = el.value; });
+    });
+    paint();
+    var save = mainView.querySelector('#fwSave');
+    save.addEventListener('click', function(){
+      if (!f.kategoriya || !f.model || !f.shassi || !f.main_code) { fwAlert(L('Texnika, model, shassi va main code maydonlarini to\'ldiring', 'Заполните технику, модель, шасси и main code')); return; }
+      if (f.pullik === undefined) { fwAlert(L('Pullik yoki pulsizni tanlang', 'Выберите: платно или бесплатно')); return; }
+      if (!getInitData()) { fwAlert(t().topishNoInitData); return; }
+      save.disabled = true;
+      var body = {}; Object.keys(f).forEach(function(k){ body[k] = f[k]; });
+      fwApi('create', body).then(function(){
+        haptic('ok');
+        var done = function(){ if (tg && tg.close) tg.close(); };
+        var msg = L('Endi bot chatiga proshivka faylini yuboring.', 'Теперь отправьте файл прошивки в чат с ботом.');
+        if (tg && tg.showAlert) { try { tg.showAlert(msg, done); return; } catch(e){} }
+        alert(msg); done();
+      }).catch(function(e){ save.disabled = false; fwAlert(e.message); });
+    });
+  }
+
+  function renderFwMy(){
+    fwCss();
+    mainView.innerHTML = '<div class="view"><div class="list-title">📊 ' + L('Mening proshivkalarim', 'Мои прошивки') + '</div><div id="fwMyBox"><div class="empty">' + L('Yuklanmoqda...', 'Загрузка...') + '</div></div></div>';
+    var box = mainView.querySelector('#fwMyBox');
+    if (!fwReady(box)) return;
+    fwApi('me').then(function(d){
+      if (!box.isConnected) return;
+      var s = d.stats, html = '';
+      function kv(k, v){ return '<div class="summary-row"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>'; }
+      function head(text){ return '<div class="list-title" style="margin-top:16px;font-size:15px">' + text + '</div>'; }
+      if (d.can_post) {
+        html += '<div class="panel dashed">' +
+          kv('📅 ' + L('Shu oy sotildi', 'Продано за месяц'), s.month_count + ' · ' + mkFmt(s.month_sum)) +
+          kv('💰 ' + L('Jami sotildi', 'Всего продано'), s.total_count + ' · ' + mkFmt(s.total_sum)) +
+          kv('⏳ ' + L('Tasdiqlash kutilmoqda', 'Ждут подтверждения'), s.waiting) + '</div>';
+        if (s.waiting) html += '<p class="note">' + L('Cheklar bot chatida turibdi, o\'sha yerda tasdiqlang.', 'Чеки находятся в чате с ботом, подтвердите их там.') + '</p>';
+        html += head(L("E'lonlarim", 'Мои объявления') + ' (' + d.ads.length + ')') + (d.ads.map(function(a){
+          return '<div class="panel"><p class="fw-title">' + esc(a.nomi) + '</p>' + fwRow(L('Texnika', 'Техника'), a.kategoriya) +
+            kv(L('Narxi', 'Цена'), fwMoney(a.narx)) + kv(L('Olganlar', 'Получили'), a.count + (a.summa ? ' · ' + mkFmt(a.summa) : '')) +
+            (a.status === 'pending' ? '<p class="note">⏳ ' + L('Admin tekshirmoqda', 'На проверке') + '</p>' : '') +
+            '<button class="btn-ghost fw-btn" data-del="' + a.id + '">🗑 ' + L("O'chirish", 'Удалить') + '</button></div>';
+        }).join('') || '<div class="empty">—</div>');
+        html += head(L('Kimlar oldi', 'Кто купил')) + (d.sales.map(function(x){
+          return '<div class="panel"><p class="fw-title">' + esc(x.nomi) + '</p>' +
+            fwRow(L('Xaridor', 'Покупатель'), x.xaridor_ism + (x.xaridor_username ? ' @' + x.xaridor_username : '')) +
+            kv(mkFmt(x.narx), fwHolat(x.status)) + fwRow(L('Sana', 'Дата'), x.created_at) + '</div>';
+        }).join('') || '<div class="empty">—</div>');
+      }
+      html += head(L('Xaridlarim', 'Мои покупки') + ' (' + s.bought + ' · ' + mkFmt(s.spent) + ')') + (d.purchases.map(function(x){
+        return '<div class="panel"><p class="fw-title">' + esc(x.nomi) + '</p>' + fwRow(L('Usta', 'Мастер'), x.sotuvchi_ism) +
+          kv(fwMoney(x.narx), fwHolat(x.status)) + fwRow(L('Sana', 'Дата'), x.created_at) +
+          (x.status === 'tasdiqlandi' ? '<button class="btn-ghost fw-btn" data-get="' + x.fw_id + '">⬇️ ' + L('Qayta olish', 'Получить снова') + '</button>' : '') + '</div>';
+      }).join('') || '<div class="empty">—</div>');
+      box.innerHTML = html;
+      box.querySelectorAll('[data-get]').forEach(function(b){
+        b.addEventListener('click', function(){
+          b.disabled = true;
+          fwApi('get', { id: +b.getAttribute('data-get') }).then(function(){ fwAlert(L('✅ Fayl bot chatiga yuborildi', '✅ Файл отправлен в чат с ботом')); })
+            .catch(function(e){ fwAlert(e.message); }).then(function(){ b.disabled = false; });
+        });
+      });
+      box.querySelectorAll('[data-del]').forEach(function(b){
+        b.addEventListener('click', function(){
+          mkConfirm(L("E'lon o'chirilsinmi?", 'Удалить объявление?'), function(ok){
+            if (ok === false) return;
+            fwApi('delete', { id: +b.getAttribute('data-del') }).then(function(){ render(); }).catch(function(e){ fwAlert(e.message); });
+          });
+        });
+      });
+    }).catch(function(e){ if (box.isConnected) box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  // Profil sahifasiga proshivka qatori va qisqa statistika
+  function fwProfile(){
+    var actions = mainView.querySelector('.profile-actions'); if (!actions) return;
+    var b = document.createElement('button'); b.className = 'row';
+    b.innerHTML = '<span class="idx">💾</span><span class="lbl">' + L('Proshivkalarim va statistika', 'Мои прошивки и статистика') +
+      '<small class="fw-sum" style="display:block;opacity:.65"></small></span><span class="chev">→</span>';
+    b.addEventListener('click', function(){ haptic('select'); push({ view:'fwMy' }); });
+    actions.insertBefore(b, actions.firstChild);
+    if (!API_BASE || !getInitData()) return;
+    fwApi('me').then(function(d){
+      var s = d.stats, el = b.querySelector('.fw-sum');
+      el.textContent = d.can_post
+        ? L('Shu oy sotildi: ', 'Продано за месяц: ') + s.month_count + ' · ' + mkFmt(s.month_sum) + (s.waiting ? ' · ⏳ ' + s.waiting : '')
+        : L('Sotib olingan: ', 'Куплено: ') + s.bought;
+    }).catch(function(){});
   }
 
   // ---------- Texnika turlari ----------
@@ -9931,6 +10211,9 @@
     else if (entry.view === 'anketaContract') renderAnketaContract(entry);
     else if (entry.view === 'anketaSuccess') renderAnketaSuccess();
     else if (entry.view === 'faceCapture') renderFaceCapture(entry);
+    else if (entry.view === 'fw') renderFw();
+    else if (entry.view === 'fwForm') renderFwForm(entry);
+    else if (entry.view === 'fwMy') renderFwMy();
     else if (entry.view === 'market') renderMarket();
     else if (entry.view === 'marketBu') renderBu();
     else if (entry.view === 'marketBuForm') renderBuForm();
