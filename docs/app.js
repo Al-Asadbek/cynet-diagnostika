@@ -1157,6 +1157,7 @@
     if (entry.view === 'deviceReminderForm') return L('Eslatma','Напоминание');
     if (entry.view === 'fw') return L('Proshivkalar', 'Прошивки');
     if (entry.view === 'fwForm') return L("Qo'shish", 'Добавить');
+    if (entry.view === 'fwClaim') return L("E'tiroz", 'Жалоба');
     if (entry.view === 'fwMy') return L('Mening proshivkalarim', 'Мои прошивки');
     if (entry.view === 'market') return 'Market';
     if (entry.view === 'marketBu') return L('B/U texnika','Б/У техника');
@@ -3385,7 +3386,6 @@
       '</div>' +
       '</div>';
 
-    fwProfile();
     mainView.querySelector('#btnUserOrders').addEventListener('click', function(){
       haptic('select');
       push({ view:'profileUserOrders', offset: 0 });
@@ -7384,10 +7384,7 @@
         '</div>' +
       '</div>';
     document.getElementById('mkOpenParts').addEventListener('click', function(){ haptic('select'); push({ view:'marketCats' }); });
-    mainView.querySelector('.mk-view').insertAdjacentHTML('beforeend',
-      '<button class="row" id="mkOpenFw" style="margin-top:12px"><span class="idx">💾</span><span class="lbl">' +
-      L('Proshivkalar', 'Прошивки') + '</span><span class="chev">→</span></button>');
-    document.getElementById('mkOpenFw').addEventListener('click', fwOpen);
+    fwMarketCard();
     mkRenderHomeOrders();
     adjCheckPending();
     var qmBtn = document.getElementById('mkOpenQism');
@@ -7422,8 +7419,32 @@
       '.fw-price{font-weight:800;font-size:15px;color:var(--amber);margin-top:6px}' +
       '.fw-card{margin-top:10px;padding:12px;border:1px dashed var(--amber);border-radius:11px;text-align:center}' +
       '.fw-card b{display:block;font-size:19px;letter-spacing:1px;color:var(--text-1);margin:5px 0;user-select:all}' +
-      '.fw-plus{position:fixed;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--amber);color:#191008;font-size:30px;line-height:1;z-index:40;box-shadow:0 8px 24px rgba(0,0,0,.45)}' +
-      '.fw-view{padding-bottom:90px}';
+      '.fw-hero{position:relative;display:block;width:100%;box-sizing:border-box;overflow:hidden;text-align:left;border-radius:20px;padding:22px 20px;margin:14px 0;color:#fff;border:1px solid rgba(255,255,255,.14);background:linear-gradient(125deg,#1b1147,#3b1d8f,#0e7490,#1b1147);background-size:300% 300%;animation:fwGrad 7s ease infinite,fwIn .5s ease both}' +
+      '.fw-hero:after{content:"";position:absolute;top:0;bottom:0;width:45%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);transform:skewX(-18deg);animation:fwShine 3.2s ease-in-out infinite}' +
+      '.fw-hero h3{margin:0 0 5px;font-size:23px;font-weight:800;color:#fff}' +
+      '.fw-hero p{margin:0;font-size:12.5px;opacity:.85;max-width:72%;line-height:1.45}' +
+      '.fw-chipset{position:absolute;right:16px;top:50%;margin-top:-34px;width:68px;height:68px;animation:fwFloat 3s ease-in-out infinite}' +
+      '.fw-chipset i{position:absolute;inset:12px;border-radius:10px;background:#0b1020;border:2px solid #67e8f9;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:22px;animation:fwGlow 1.8s ease-in-out infinite}' +
+      '.fw-chipset:before,.fw-chipset:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#67e8f9 0 3px,transparent 3px 11px);-webkit-mask:linear-gradient(#000 0 0) top/70% 10px no-repeat,linear-gradient(#000 0 0) bottom/70% 10px no-repeat;mask:linear-gradient(#000 0 0) top/70% 10px no-repeat,linear-gradient(#000 0 0) bottom/70% 10px no-repeat;opacity:.8}' +
+      '.fw-chipset:after{transform:rotate(90deg)}' +
+      '.fw-bar{height:5px;border-radius:5px;background:rgba(255,255,255,.18);margin-top:14px;overflow:hidden}' +
+      '.fw-bar span{display:block;height:100%;width:40%;border-radius:5px;background:#67e8f9;animation:fwLoad 2.2s ease-in-out infinite}' +
+      '.fw-balls{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--bg-panel);border:1px solid var(--border);margin-bottom:12px;font-size:12px;color:var(--text-2)}' +
+      '.fw-balls b{font-size:22px;color:var(--amber);white-space:nowrap}' +
+      '.fw-add{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:15px;border-radius:14px;background:var(--amber);color:#191008;font-weight:800;font-size:15px;margin-bottom:12px;animation:fwPulse 2.4s ease-in-out infinite}' +
+      '.fw-add span{font-size:24px;line-height:1}' +
+      '#fwList .panel{animation:fwIn .45s ease both}' +
+      '.fw-stars{display:flex;justify-content:center;gap:6px;margin:8px 0}' +
+      '.fw-stars button{font-size:30px;color:var(--text-3);line-height:1;padding:2px}.fw-stars button.on{color:var(--amber)}' +
+      '.fw-lock{text-align:center;padding:26px 18px}.fw-lock .ic{font-size:52px;animation:fwFloat 3s ease-in-out infinite}' +
+      '@keyframes fwGrad{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}' +
+      '@keyframes fwShine{0%{left:-60%}55%,100%{left:130%}}' +
+      '@keyframes fwFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}' +
+      '@keyframes fwGlow{0%,100%{box-shadow:0 0 4px #22d3ee}50%{box-shadow:0 0 20px #22d3ee}}' +
+      '@keyframes fwLoad{0%{margin-left:-40%}100%{margin-left:100%}}' +
+      '@keyframes fwPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.45)}50%{box-shadow:0 0 0 7px rgba(245,158,11,0)}}' +
+      '@keyframes fwIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}' +
+      '@media (prefers-reduced-motion: reduce){.fw-hero,.fw-hero:after,.fw-chipset,.fw-chipset i,.fw-bar span,.fw-add,.fw-lock .ic,#fwList .panel{animation:none}}';
     document.head.appendChild(s);
   }
 
@@ -7433,7 +7454,7 @@
     body = body || {}; body.init_data = getInitData();
     return apiPost('/api/public/fw/' + action, body).then(function(res){
       var d = res.data || {};
-      if (!d.ok) throw new Error(d.error || L('Xatolik yuz berdi', 'Произошла ошибка'));
+      if (!d.ok) { var err = new Error(d.error || L('Xatolik yuz berdi', 'Произошла ошибка')); err.needMaster = !!d.need_master; throw err; }
       return d;
     }, function(){ throw new Error(L("Server bilan aloqa yo'q", 'Нет связи с сервером')); });
   }
@@ -7449,15 +7470,93 @@
   }
   function fwOpen(){ haptic('select'); push({ view:'fw' }); }
 
+  function fwHeroHtml(tag, title, text){
+    return '<' + tag + ' class="fw-hero"' + (tag === 'button' ? ' id="mkOpenFw"' : '') + '><h3>' + title + '</h3><p>' + text + '</p>' +
+      '<div class="fw-bar" style="max-width:68%"><span></span></div><div class="fw-chipset"><i>💾</i></div></' + tag + '>';
+  }
+
+  // Market sahifasidagi katta Proshivkalar kartasi
+  function fwMarketCard(){
+    fwCss();
+    var view = mainView.querySelector('.mk-view'); if (!view) return;
+    var head = view.firstElementChild;
+    var html = fwHeroHtml('button', L('Proshivkalar', 'Прошивки'), L('Televizor, kir moshina va boshqa texnikalar uchun. Faqat ustalar uchun →', 'Для телевизоров, стиральных машин и другой техники. Только для мастеров →'));
+    if (head) head.insertAdjacentHTML('afterend', html); else view.insertAdjacentHTML('afterbegin', html);
+    view.querySelector('#mkOpenFw').addEventListener('click', fwOpen);
+  }
+
+  function fwLock(){
+    mainView.innerHTML = '<div class="view"><div class="panel fw-lock"><div class="ic">🔒</div><p class="fw-title">' +
+      L('Faqat ustalar uchun', 'Только для мастеров') + '</p><p class="ptext">' +
+      L("Proshivkalar bo'limiga ro'yxatdan o'tgan va tasdiqlangan ustalar kira oladi.", 'Раздел доступен зарегистрированным и подтверждённым мастерам.') +
+      '</p><button class="btn-primary fw-btn" id="fwJoin">' + L("Usta bo'lib ro'yxatdan o'tish", 'Зарегистрироваться мастером') + '</button></div></div>';
+    mainView.querySelector('#fwJoin').addEventListener('click', function(){ haptic('select'); push({ view:'hubProfil' }); });
+  }
+
+  // Olingan proshivka uchun: ustani baholash va adminga e'tiroz
+  function fwFeedback(box, fwId, stars, claim){
+    var wrap = document.createElement('div');
+    wrap.innerHTML = '<p class="note" style="text-align:center">' + L('Ustani baholang', 'Оцените мастера') + '</p><div class="fw-stars">' +
+      [1,2,3,4,5].map(function(n){ return '<button data-star="' + n + '" class="' + (n <= stars ? 'on' : '') + '">★</button>'; }).join('') + '</div>';
+    box.appendChild(wrap);
+    wrap.querySelectorAll('[data-star]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var n = +b.getAttribute('data-star'); haptic('select');
+        fwApi('rate', { id: fwId, yulduz: n }).then(function(){
+          wrap.querySelectorAll('[data-star]').forEach(function(x){ x.classList.toggle('on', +x.getAttribute('data-star') <= n); });
+          haptic('ok'); mkToast(L('Bahoyingiz saqlandi', 'Оценка сохранена'));
+        }).catch(function(e){ fwAlert(e.message); });
+      });
+    });
+    if (claim) {
+      wrap.insertAdjacentHTML('beforeend', '<p class="note" style="text-align:center">⚠️ ' + L("E'tiroz: ", 'Жалоба: ') +
+        (claim === 'yangi' ? L("admin ko'rib chiqmoqda", 'на рассмотрении') : claim === 'asosli' ? L('qabul qilindi', 'принята') : L('rad etildi', 'отклонена')) + '</p>');
+      return;
+    }
+    var open = document.createElement('button'); open.className = 'btn-ghost fw-btn';
+    open.textContent = '⚠️ ' + L("Adminga e'tiroz bildirish", 'Пожаловаться админу');
+    wrap.appendChild(open);
+    open.addEventListener('click', function(){ haptic('select'); push({ view:'fwClaim', fwId: fwId, c: { text:'', images:[] } }); });
+  }
+
+  function renderFwClaim(entry){
+    fwCss();
+    var c = entry.c;
+    mainView.innerHTML = '<div class="view"><div class="list-title">⚠️ ' + L("E'tiroz", 'Жалоба') + '</div>' +
+      '<label class="fw-lbl">' + L('Muammoni yozing', 'Опишите проблему') + '<textarea class="fw-input" id="fwText" rows="5" maxlength="700" placeholder="' +
+      L('Qaysi qurilmaga yozdingiz, nima bo\'ldi?', 'На какое устройство прошили, что произошло?') + '">' + esc(c.text) + '</textarea></label>' +
+      '<p class="note">' + L('Isbot majburiy: 1–3 ta rasm (shassi yorlig\'i, ekrandagi xato va h.k.)', 'Доказательства обязательны: 1–3 фото (наклейка шасси, ошибка на экране и т.п.)') + '</p>' +
+      '<input type="file" accept="image/*" id="fwFile" style="display:none">' +
+      '<button class="btn-ghost fw-btn" id="fwPick"></button>' +
+      '<button class="btn-primary fw-btn" id="fwSend">' + L('Adminga yuborish', 'Отправить админу') + '</button></div>';
+    var pick = mainView.querySelector('#fwPick'), file = mainView.querySelector('#fwFile'), send = mainView.querySelector('#fwSend');
+    function label(){ pick.textContent = '📷 ' + L("Rasm qo'shish", 'Добавить фото') + ' (' + c.images.length + '/3)'; }
+    label();
+    mainView.querySelector('#fwText').addEventListener('input', function(ev){ c.text = ev.target.value; });
+    pick.addEventListener('click', function(){ if (c.images.length < 3) file.click(); });
+    file.addEventListener('change', function(){
+      var f = file.files && file.files[0]; file.value = ''; if (!f) return;
+      rcCompress(f, function(url){ if (url && c.images.length < 3) { c.images.push(url); label(); haptic('ok'); } });
+    });
+    send.addEventListener('click', function(){
+      if (c.text.trim().length < 10) { fwAlert(L('Muammoni batafsilroq yozing', 'Опишите подробнее')); return; }
+      if (!c.images.length) { fwAlert(L("Kamida bitta isbot rasmi qo'shing", 'Добавьте хотя бы одно фото')); return; }
+      send.disabled = true;
+      fwApi('complain', { id: entry.fwId, matn: c.text, rasmlar: c.images }).then(function(){
+        haptic('ok'); fwAlert(L("✅ E'tiroz adminga yuborildi", '✅ Жалоба отправлена админу')); pop();
+      }).catch(function(e){ send.disabled = false; fwAlert(e.message); });
+    });
+  }
+
   function renderFw(){
     fwCss();
     mainView.innerHTML =
-      '<div class="view fw-view"><div class="list-title">💾 ' + L('Proshivkalar', 'Прошивки') + '</div>' +
-      '<input class="fw-input" id="fwQ" maxlength="60" placeholder="🔎 ' + L('Model, shassi yoki main code...', 'Модель, шасси или main code...') + '" value="' + esc(fwState.q) + '">' +
+      '<div class="view">' + fwHeroHtml('div', L('Proshivkalar', 'Прошивки'), L('Ustalar bazasi: toping, oling, ulashing', 'База мастеров: найдите, получите, поделитесь')) +
+      '<div id="fwTop"></div>' +
+      '<input class="fw-input" id="fwQ" maxlength="60" placeholder="🔎 ' + L('Model, shassi yoki T-CON...', 'Модель, шасси или T-CON...') + '" value="' + esc(fwState.q) + '">' +
       '<div class="fw-chips" id="fwChips"></div>' +
       '<button class="row" id="fwMine"><span class="idx">📊</span><span class="lbl">' + L("Mening proshivkalarim va xaridlarim", 'Мои прошивки и покупки') + '</span><span class="chev">→</span></button>' +
-      '<div id="fwList" style="margin-top:12px"><div class="empty">' + L('Yuklanmoqda...', 'Загрузка...') + '</div></div>' +
-      '<div id="fwPlusBox"></div></div>';
+      '<div id="fwList" style="margin-top:12px"><div class="empty">' + L('Yuklanmoqda...', 'Загрузка...') + '</div></div></div>';
     var list = mainView.querySelector('#fwList');
     mainView.querySelector('#fwMine').addEventListener('click', function(){ haptic('select'); push({ view:'fwMy' }); });
     if (!fwReady(list)) return;
@@ -7483,15 +7582,18 @@
       fwApi('list', { q: fwState.q, kategoriya: fwState.cat }).then(function(d){
         if (my !== seq || !list.isConnected) return;
         chips(d.categories);
-        var plus = mainView.querySelector('#fwPlusBox');
-        if (d.can_post && !plus.firstChild) {
-          plus.innerHTML = '<button class="fw-plus" aria-label="' + L("Proshivka qo'shish", 'Добавить прошивку') + '">+</button>';
-          plus.firstChild.addEventListener('click', function(){ haptic('select'); push({ view:'fwForm', cats: d.categories, f: {} }); });
-        }
+        var top = mainView.querySelector('#fwTop');
+        top.innerHTML = '<button class="fw-add"><span>＋</span>' + L("Proshivka qo'shish", 'Добавить прошивку') + '</button>' +
+          '<div class="fw-balls"><span>' + L('Har bir e\'lon +' + d.ball_joylash + ' ball, har bir olish −' + d.ball_olish + ' ball', 'Публикация +' + d.ball_joylash + ', получение −' + d.ball_olish) + '</span><b>🏅 ' + d.ball + '</b></div>';
+        top.querySelector('.fw-add').addEventListener('click', function(){ haptic('select'); push({ view:'fwForm', cats: d.categories, f: {} }); });
         if (!d.items.length) { list.innerHTML = '<div class="empty">' + L('Proshivka topilmadi', 'Прошивки не найдены') + '</div>'; return; }
         list.innerHTML = '';
-        d.items.forEach(function(it){ list.appendChild(fwItem(it, load)); });
-      }).catch(function(e){ if (my === seq && list.isConnected) list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+        d.items.forEach(function(it, i){ var el = fwItem(it, load); el.style.animationDelay = Math.min(i, 6) * 70 + 'ms'; list.appendChild(el); });
+      }).catch(function(e){
+        if (my !== seq || !list.isConnected) return;
+        if (e.needMaster) { fwLock(); return; }
+        list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+      });
     }
 
     mainView.querySelector('#fwQ').addEventListener('input', function(ev){
@@ -7506,8 +7608,8 @@
     el.innerHTML =
       '<p class="fw-title">' + esc(it.model) + '</p>' +
       fwRow(L('Texnika', 'Техника'), it.kategoriya) + fwRow(L('Shassi', 'Шасси'), it.shassi) +
-      fwRow('Main code', it.main_code) + fwRow(L('Fayl', 'Файл'), [it.file_name, it.size].filter(Boolean).join(' · ')) +
-      fwRow(L('Usta', 'Мастер'), it.usta) + fwRow(L('Olganlar', 'Получили'), String(it.count)) +
+      fwRow(L('T-CON shassi', 'Шасси T-CON'), it.tcon) + fwRow(L('Ekran turi', 'Тип экрана'), it.ekran) + fwRow(L('Fayl', 'Файл'), [it.file_name, it.size].filter(Boolean).join(' · ')) +
+      fwRow(L('Usta', 'Мастер'), it.usta + (it.reyting.n ? '  ⭐ ' + it.reyting.avg + ' (' + it.reyting.n + ')' : '')) + fwRow(L('Olganlar', 'Получили'), String(it.count)) +
       (it.izoh ? '<p class="ptext">📝 ' + esc(it.izoh) + '</p>' : '') +
       '<div class="fw-price">' + fwMoney(it.narx) + '</div><div class="fw-act"></div>';
     var act = el.querySelector('.fw-act');
@@ -7525,8 +7627,9 @@
       button('⬇️ ' + L('Botga yuborish', 'Отправить в бот'), 'btn-primary', function(b){
         b.disabled = true;
         fwApi('get', { id: it.id }).then(function(){ haptic('ok'); fwAlert(L('✅ Fayl bot chatiga yuborildi', '✅ Файл отправлен в чат с ботом')); })
-          .catch(function(e){ fwAlert(e.message); }).then(function(){ b.disabled = false; });
+          .then(reload).catch(function(e){ fwAlert(e.message); }).then(function(){ b.disabled = false; });
       });
+      if (!it.own && it.holat === 'tasdiqlandi') fwFeedback(act, it.id, it.baho, it.etiroz);
     } else if (it.holat === 'yangi') {
       waiting();
     } else {
@@ -7569,7 +7672,10 @@
       entry.cats.map(function(c){ return '<option' + (c === f.kategoriya ? ' selected' : '') + ' value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '</select></label>' +
       input('model', L('Model', 'Модель'), 'Samsung UE43AU7100') +
       input('shassi', L('Shassi raqami', 'Номер шасси'), 'BN41-02844A') +
-      input('main_code', 'Model main code', 'BN94-16822B') +
+      '<div id="fwTv">' +
+      input('tcon', L('T-CON shassi raqami', 'Номер шасси T-CON'), 'BN41-02842A') +
+      input('ekran', L('Ekran turi (ixtiyoriy)', 'Тип экрана (необязательно)'), 'CY-BT043HGLV1H') +
+      '</div>' +
       input('izoh', L('Izoh (ixtiyoriy)', 'Комментарий (необязательно)'), L("Qaysi nosozlikka, qanday yoziladi", 'Какая неисправность, как прошивать'), 'maxlength="400"') +
       '<div class="fw-chips"><button class="fw-chip" data-pay="0">🆓 ' + L('Pulsiz', 'Бесплатно') + '</button><button class="fw-chip" data-pay="1">💰 ' + L('Pullik', 'Платно') + '</button></div>' +
       '<div id="fwPaid">' +
@@ -7582,17 +7688,18 @@
     function paint(){
       mainView.querySelectorAll('[data-pay]').forEach(function(b){ b.classList.toggle('on', f.pullik === (b.getAttribute('data-pay') === '1')); });
       mainView.querySelector('#fwPaid').style.display = f.pullik ? 'block' : 'none';
+      mainView.querySelector('#fwTv').style.display = /Televizor/.test(f.kategoriya || '') ? 'block' : 'none';
     }
     mainView.querySelectorAll('[data-pay]').forEach(function(b){
       b.addEventListener('click', function(){ haptic('select'); f.pullik = b.getAttribute('data-pay') === '1'; paint(); });
     });
     mainView.querySelectorAll('[data-k]').forEach(function(el){
-      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function(){ f[el.getAttribute('data-k')] = el.value; });
+      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function(){ f[el.getAttribute('data-k')] = el.value; if (el.tagName === 'SELECT') paint(); });
     });
     paint();
     var save = mainView.querySelector('#fwSave');
     save.addEventListener('click', function(){
-      if (!f.kategoriya || !f.model || !f.shassi || !f.main_code) { fwAlert(L('Texnika, model, shassi va main code maydonlarini to\'ldiring', 'Заполните технику, модель, шасси и main code')); return; }
+      if (!f.kategoriya || !f.model || !f.shassi || (/Televizor/.test(f.kategoriya) && !f.tcon)) { fwAlert(L("Texnika, model va shassi raqamlarini to'ldiring", 'Заполните технику, модель и номера шасси')); return; }
       if (f.pullik === undefined) { fwAlert(L('Pullik yoki pulsizni tanlang', 'Выберите: платно или бесплатно')); return; }
       if (!getInitData()) { fwAlert(t().topishNoInitData); return; }
       save.disabled = true;
@@ -7619,6 +7726,7 @@
       function head(text){ return '<div class="list-title" style="margin-top:16px;font-size:15px">' + text + '</div>'; }
       if (d.can_post) {
         html += '<div class="panel dashed">' +
+          kv('🏅 ' + L('Ballim', 'Мои баллы'), d.ball) + kv('⭐ ' + L('Reytingim', 'Мой рейтинг'), d.reyting.n ? d.reyting.avg + ' (' + d.reyting.n + ')' : '—') +
           kv('📅 ' + L('Shu oy sotildi', 'Продано за месяц'), s.month_count + ' · ' + mkFmt(s.month_sum)) +
           kv('💰 ' + L('Jami sotildi', 'Всего продано'), s.total_count + ' · ' + mkFmt(s.total_sum)) +
           kv('⏳ ' + L('Tasdiqlash kutilmoqda', 'Ждут подтверждения'), s.waiting) + '</div>';
@@ -7638,9 +7746,14 @@
       html += head(L('Xaridlarim', 'Мои покупки') + ' (' + s.bought + ' · ' + mkFmt(s.spent) + ')') + (d.purchases.map(function(x){
         return '<div class="panel"><p class="fw-title">' + esc(x.nomi) + '</p>' + fwRow(L('Usta', 'Мастер'), x.sotuvchi_ism) +
           kv(fwMoney(x.narx), fwHolat(x.status)) + fwRow(L('Sana', 'Дата'), x.created_at) +
-          (x.status === 'tasdiqlandi' ? '<button class="btn-ghost fw-btn" data-get="' + x.fw_id + '">⬇️ ' + L('Qayta olish', 'Получить снова') + '</button>' : '') + '</div>';
+          (x.status === 'tasdiqlandi' ? '<button class="btn-ghost fw-btn" data-get="' + x.fw_id + '">⬇️ ' + L('Qayta olish', 'Получить снова') + '</button><div data-fb="' + x.fw_id + '"></div>' : '') + '</div>';
       }).join('') || '<div class="empty">—</div>');
       box.innerHTML = html;
+      var done = {};
+      d.purchases.forEach(function(x){
+        var slot = box.querySelector('[data-fb="' + x.fw_id + '"]');
+        if (x.status === 'tasdiqlandi' && slot && !done[x.fw_id]) { done[x.fw_id] = 1; fwFeedback(slot, x.fw_id, x.baho, x.etiroz); }
+      });
       box.querySelectorAll('[data-get]').forEach(function(b){
         b.addEventListener('click', function(){
           b.disabled = true;
@@ -7656,7 +7769,11 @@
           });
         });
       });
-    }).catch(function(e){ if (box.isConnected) box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }).catch(function(e){
+      if (!box.isConnected) return;
+      if (e.needMaster) { fwLock(); return; }
+      box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    });
   }
 
   // Profil sahifasiga proshivka qatori va qisqa statistika
@@ -7672,7 +7789,8 @@
       var s = d.stats, el = b.querySelector('.fw-sum');
       el.textContent = d.can_post
         ? L('Shu oy sotildi: ', 'Продано за месяц: ') + s.month_count + ' · ' + mkFmt(s.month_sum) + (s.waiting ? ' · ⏳ ' + s.waiting : '')
-        : L('Sotib olingan: ', 'Куплено: ') + s.bought;
+        : '';
+      el.textContent += ' · 🏅 ' + d.ball;
     }).catch(function(){});
   }
 
@@ -10213,6 +10331,7 @@
     else if (entry.view === 'faceCapture') renderFaceCapture(entry);
     else if (entry.view === 'fw') renderFw();
     else if (entry.view === 'fwForm') renderFwForm(entry);
+    else if (entry.view === 'fwClaim') renderFwClaim(entry);
     else if (entry.view === 'fwMy') renderFwMy();
     else if (entry.view === 'market') renderMarket();
     else if (entry.view === 'marketBu') renderBu();
