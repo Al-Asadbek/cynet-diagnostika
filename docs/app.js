@@ -7403,7 +7403,7 @@
   }
 
   // ================= MARKET → PROSHIVKALAR =================
-  var fwState = { q:'', cat:'' };
+  var fwState = { q:'', cat:'', model:'' };
 
   function fwCss(){
     if (document.getElementById('fwCss')) return;
@@ -7549,12 +7549,12 @@
   }
 
   function renderFw(){
-    fwCss();
+    fwCss(); buInjectCss();
     mainView.innerHTML =
       '<div class="view">' + fwHeroHtml('div', L('Proshivkalar', 'Прошивки'), L('Ustalar bazasi: toping, oling, ulashing', 'База мастеров: найдите, получите, поделитесь')) +
       '<div id="fwTop"></div>' +
       '<input class="fw-input" id="fwQ" maxlength="60" placeholder="🔎 ' + L('Model, shassi yoki T-CON...', 'Модель, шасси или T-CON...') + '" value="' + esc(fwState.q) + '">' +
-      '<div class="fw-chips" id="fwChips"></div>' +
+      '<div class="bu-filter"><select class="bu-sel" id="fwFCat"></select><select class="bu-sel" id="fwFModel"></select></div>' +
       '<button class="row" id="fwMine"><span class="idx">📊</span><span class="lbl">' + L("Mening proshivkalarim va xaridlarim", 'Мои прошивки и покупки') + '</span><span class="chev">→</span></button>' +
       '<div id="fwList" style="margin-top:12px"><div class="empty">' + L('Yuklanmoqda...', 'Загрузка...') + '</div></div></div>';
     var list = mainView.querySelector('#fwList');
@@ -7562,30 +7562,33 @@
     if (!fwReady(list)) return;
     var timer = null, seq = 0;
 
-    function chips(cats){
-      var box = mainView.querySelector('#fwChips'); if (!box || box.firstChild) return;
-      [''].concat(cats).forEach(function(c){
-        var b = document.createElement('button');
-        b.className = 'fw-chip' + (c === fwState.cat ? ' on' : '');
-        b.textContent = c || L('Barchasi', 'Все');
-        b.addEventListener('click', function(){
-          haptic('select'); fwState.cat = c;
-          box.querySelectorAll('.fw-chip').forEach(function(x){ x.classList.toggle('on', x === b); });
-          load();
-        });
-        box.appendChild(b);
+    var selCat = mainView.querySelector('#fwFCat'), selModel = mainView.querySelector('#fwFModel');
+    function options(sel, all, list, value){
+      var seen = !value, html = '<option value="">' + all + '</option>';
+      list.forEach(function(x){
+        if (x.v === value) seen = true;
+        html += '<option value="' + esc(x.v) + '"' + (x.v === value ? ' selected' : '') + '>' + esc(x.t) + '</option>';
       });
+      if (!seen) html += '<option value="' + esc(value) + '" selected>' + esc(value) + '</option>';
+      sel.innerHTML = html;
     }
+    function filters(cats, models){
+      options(selCat, L('Barcha texnikalar', 'Вся техника'), cats.map(function(c){ return { v: c, t: c }; }), fwState.cat);
+      options(selModel, L('Barcha modellar', 'Все модели'), models.map(function(m){ return { v: m.model, t: m.model + ' (' + m.n + ')' }; }), fwState.model);
+    }
+    filters([], []);
+    selCat.addEventListener('change', function(){ haptic('select'); fwState.cat = selCat.value; fwState.model = ''; load(); });
+    selModel.addEventListener('change', function(){ haptic('select'); fwState.model = selModel.value; load(); });
 
     function load(){
       var my = ++seq;
-      fwApi('list', { q: fwState.q, kategoriya: fwState.cat }).then(function(d){
+      fwApi('list', { q: fwState.q, kategoriya: fwState.cat, model: fwState.model }).then(function(d){
         if (my !== seq || !list.isConnected) return;
-        chips(d.categories);
+        filters(d.categories, d.models || []);
         var top = mainView.querySelector('#fwTop');
         top.innerHTML = '<button class="fw-add"><span>＋</span>' + L("Proshivka qo'shish", 'Добавить прошивку') + '</button>' +
           '<div class="fw-balls"><span>' + L('Har bir e\'lon +' + d.ball_joylash + ' ball, har bir olish −' + d.ball_olish + ' ball', 'Публикация +' + d.ball_joylash + ', получение −' + d.ball_olish) + '</span><b>🏅 ' + d.ball + '</b></div>';
-        top.querySelector('.fw-add').addEventListener('click', function(){ haptic('select'); push({ view:'fwForm', cats: d.categories, f: {} }); });
+        top.querySelector('.fw-add').addEventListener('click', function(){ haptic('select'); push({ view:'fwForm', cats: d.categories, f: { kategoriya: fwState.cat } }); });
         if (!d.items.length) { list.innerHTML = '<div class="empty">' + L('Proshivka topilmadi', 'Прошивки не найдены') + '</div>'; return; }
         list.innerHTML = '';
         d.items.forEach(function(it, i){ var el = fwItem(it, load); el.style.animationDelay = Math.min(i, 6) * 70 + 'ms'; list.appendChild(el); });
@@ -7674,8 +7677,8 @@
       input('shassi', L('Shassi raqami', 'Номер шасси'), 'BN41-02844A') +
       '<div id="fwTv">' +
       input('tcon', L('T-CON shassi raqami', 'Номер шасси T-CON'), 'BN41-02842A') +
-      input('ekran', L('Ekran turi (ixtiyoriy)', 'Тип экрана (необязательно)'), 'CY-BT043HGLV1H') +
       '</div>' +
+      input('ekran', L('Ekran turi (ixtiyoriy)', 'Тип экрана (необязательно)'), 'CY-BT043HGLV1H') +
       input('izoh', L('Izoh (ixtiyoriy)', 'Комментарий (необязательно)'), L("Qaysi nosozlikka, qanday yoziladi", 'Какая неисправность, как прошивать'), 'maxlength="400"') +
       '<div class="fw-chips"><button class="fw-chip" data-pay="0">🆓 ' + L('Pulsiz', 'Бесплатно') + '</button><button class="fw-chip" data-pay="1">💰 ' + L('Pullik', 'Платно') + '</button></div>' +
       '<div id="fwPaid">' +
