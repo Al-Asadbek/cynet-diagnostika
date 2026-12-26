@@ -7242,24 +7242,7 @@
       '<path class="dr d2" style="--len:60;stroke:#ffc83d" d="M52 54v-5a8 8 0 0 1 16 0v5"/></svg>';
   }
 
-  function mkOpenPortal(srcEl){
-    if (mkBusy) return;
-    mkBusy = true;
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { push({ view:'market' }); mkBusy = false; return; }
-    var r = srcEl ? srcEl.getBoundingClientRect() : { left: innerWidth/2, top: innerHeight/2, width: 0, height: 0 };
-    var o = document.createElement('div'); o.id = 'mkPortal';
-    o.style.setProperty('--px', Math.round(r.left + r.width/2) + 'px');
-    o.style.setProperty('--py', Math.round(r.top + r.height/2) + 'px');
-    var word = 'MARKET'.split('').map(function(ch, k){ return '<i style="--k:' + k + '">' + ch + '</i>'; }).join('');
-    o.innerHTML = '<span class="ring"></span><span class="ring r2"></span>' + mkLogoSVG() +
-      '<div class="word">' + word + '</div><div class="tag">' + L('EHTIYOT QISMLAR · ESKI · B/U','ЗАПЧАСТИ · СТАРАЯ · Б/У') + '</div><div class="bar"><b></b></div>';
-    document.body.appendChild(o);
-    requestAnimationFrame(function(){ requestAnimationFrame(function(){ o.classList.add('in'); }); });
-    setTimeout(function(){ push({ view:'market' }); }, 720);
-    setTimeout(function(){ o.classList.add('out'); }, 1750);
-    setTimeout(function(){ o.remove(); mkBusy = false; }, 2300);
-  }
+  function mkOpenPortal(){ push({ view:'market' }); }
 
 
   // ---------- har bir bo'lim uchun alohida kirish animatsiyasi (pz) ----------
@@ -7315,26 +7298,7 @@
     fx:'<i style="left:14%;--d:.4s">$</i><i style="left:34%;--d:1.1s">%</i><i style="left:58%;--d:.1s">?</i><i style="left:80%;--d:.8s">✓</i>',
     svg:'<g class="gear"><circle class="dr" pathLength="1" cx="60" cy="60" r="13"/><circle class="dr d2" pathLength="1" cx="60" cy="60" r="25"/><path class="dr d2" pathLength="1" style="stroke:var(--b)" d="M60 28v7M60 85v7M28 60h7M85 60h7M37.4 37.4l5 5M77.6 77.6l5 5M82.6 37.4l-5 5M42.4 77.6l-5 5"/></g><g class="orb"><circle cx="60" cy="10" r="4"/><circle cx="60" cy="110" r="3"/></g>' };
 
-  function pzOpen(key, srcEl, go){
-    var c = PZ[key];
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!c || reduce) { go(); return; }
-    if (mkBusy) return;
-    mkBusy = true;
-    var r = srcEl ? srcEl.getBoundingClientRect() : { left: innerWidth/2, top: innerHeight/2, width: 0, height: 0 };
-    var o = document.createElement('div'); o.className = 'pz pz-' + (c.cls || key);
-    o.style.cssText = '--a:' + c.a + ';--b:' + c.b + ';--p1:' + c.p1 + ';--p2:' + c.p2 + ';--ln:' + c.ln +
-      ';--px:' + Math.round(r.left + r.width/2) + 'px;--py:' + Math.round(r.top + r.height/2) + 'px' +
-      (c.r0 ? ';--r0:' + c.r0 + ';--r1:' + c.r1 : '');
-    var word = L(c.uz, c.ru).split('').map(function(ch, k){ return '<i style="--k:' + k + '">' + ch + '</i>'; }).join('');
-    o.innerHTML = '<div class="fx">' + c.fx + '</div><svg class="logo" viewBox="0 0 120 120">' + c.svg + '</svg>' +
-      '<div class="word">' + word + '</div><div class="tag">' + L(c.tu, c.tr) + '</div><div class="bar"><b></b></div>';
-    document.body.appendChild(o);
-    requestAnimationFrame(function(){ requestAnimationFrame(function(){ o.classList.add('in'); }); });
-    setTimeout(go, 720);
-    setTimeout(function(){ o.classList.add('out'); }, 1850);
-    setTimeout(function(){ o.remove(); mkBusy = false; }, 2400);
-  }
+  function pzOpen(key, srcEl, go){ go(); }  // kirish animatsiyasi o'chirilgan
 
   // ---------- ma'lumot yuklash ----------
   function mkLoadOverview(cb){
