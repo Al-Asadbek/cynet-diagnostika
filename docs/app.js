@@ -1139,6 +1139,8 @@
     if (entry.view === 'profileEditMaster') return t().profileEditTitle;
     if (entry.view === 'profileMasterLocation') return L('Joylashuv','Локация');
     if (entry.view === 'profileUserOrders') return t().profileOrdersTitle;
+    if (entry.view === 'axView') return L('Buyurtma', 'Заказ');
+    if (entry.view === 'axForm') return L('Ishni yopish', 'Закрытие заказа');
     if (entry.view === 'anketaGate') return t().menuAnketa;
     if (entry.view === 'anketaViloyat') return t().menuAnketa;
     if (entry.view === 'anketaTuman') return entry.viloyat;
@@ -2046,11 +2048,12 @@
           var sababTxt = (j.status === 'bajarilmadi' && j.sabab)
             ? '<div class="job-time">📝 ' + L("Sabab","Причина") + ': ' + esc(j.sabab) + '</div>' : '';
           return '<div class="job-card" style="animation:view-in .2s ' + (Math.min(i,8)*0.03) + 's both">' +
-            '<div class="job-top"><span class="job-hash">#' + j.id + '</span><span class="job-name">' + esc(j.ism || '') + '</span></div>' +
+            '<div class="job-top"><span class="job-hash">' + esc(j.kod || ('#' + j.id)) + '</span><span class="job-name">' + esc(j.ism || '') + '</span></div>' +
             '<div class="job-meta"><span>🔧 ' + esc(j.xizmat || '—') + '</span><span>📍 ' + esc(hudud) + '</span></div>' +
             '<div class="job-status">' + jobStatusLabel(j.status) + bahoTxt + '</div>' +
             '<div class="job-time">🕐 ' + esc(j.claimed_at || '—') + '</div>' +
             sababTxt +
+            '<button type="button" class="btn-ghost ax-open" data-oid="' + j.id + '" style="margin-top:10px">📄 ' + L("To'liq ma'lumot", 'Подробности') + '</button>' +
             finishBtn +
             '</div>';
         }).join('');
@@ -2064,6 +2067,7 @@
             '</div>';
         }
         box.innerHTML = '<div class="job-list">' + cards + '</div>' + nav;
+        axBind(box);
 
         // ❌ "Bajarilmadi": sabab tanlanadi (yoki yoziladi) va serverga yuboriladi
         var FAIL_REASONS = [
@@ -2110,26 +2114,7 @@
         });
 
         box.querySelectorAll('.job-finish-btn').forEach(function(btn){
-          btn.addEventListener('click', function(){
-            var jid = btn.getAttribute('data-jid');
-            ofFinishAsk(btn, function(kun, narx, closeUi){
-              var go = btn.parentNode.querySelector('.of-go'); if (go) go.disabled = true;
-              apiPost('/api/public/profile/master/job/finish', { init_data: getInitData(), order_id: parseInt(jid,10), kafolat_kun: kun, ish_narxi: narx })
-                .then(function(r2){
-                  if (r2.data && r2.data.ok) {
-                    haptic('ok');
-                    state.stack[state.stack.length - 1] = { view:'profileMasterJobs', offset: offset };
-                    render();
-                  } else {
-                    alert((r2.data && r2.data.error) || t().orderErrGeneric);
-                    if (go) go.disabled = false;
-                  }
-                }).catch(function(){
-                  alert(t().orderErrGeneric);
-                  if (go) go.disabled = false;
-                });
-            });
-          });
+          btn.addEventListener('click', function(){ haptic('select'); push({ view:'axForm', id:parseInt(btn.getAttribute('data-jid'),10), f:{} }); });
         });
         var prevBtn = box.querySelector('#jobsPrev');
         if (prevBtn) prevBtn.addEventListener('click', function(){
@@ -3466,11 +3451,12 @@
             actionHtml += '<button type="button" class="btn-ghost of-war" style="margin-top:10px">🛡 ' + L('Kafolatlarim','Мои гарантии') + '</button>';
           }
           return '<div class="job-card" style="animation:view-in .2s ' + (Math.min(i,8)*0.03) + 's both">' +
-            '<div class="job-top"><span class="job-hash">#' + o.id + '</span></div>' +
+            '<div class="job-top"><span class="job-hash">' + esc(o.kod || ('#' + o.id)) + '</span></div>' +
             '<div class="job-meta"><span>🔧 ' + esc(o.xizmat || '—') + '</span><span>📍 ' + esc(hudud) + '</span></div>' +
             masterHtml +
             '<div class="job-status">' + jobStatusLabel(o.status) + '</div>' +
             '<div class="job-time">🕐 ' + esc(o.created_at || '—') + '</div>' +
+            '<button type="button" class="btn-ghost ax-open" data-oid="' + o.id + '" style="margin-top:10px">📄 ' + L("To'liq ma'lumot", 'Подробности') + '</button>' +
             actionHtml +
             '</div>';
         }).join('');
@@ -3484,6 +3470,7 @@
             '</div>';
         }
         box.innerHTML = '<div class="job-list">' + cards + '</div>' + nav;
+        axBind(box);
 
         box.querySelectorAll('.of-view').forEach(function(btn){
           btn.addEventListener('click', function(){ haptic('select'); push({ view:'orderOffers', id:parseInt(btn.getAttribute('data-oid'),10) }); });
@@ -3568,6 +3555,92 @@
       }).catch(function(){
         mainView.querySelector('#ordersBox').innerHTML = '<div class="empty">' + t().orderErrGeneric + '</div>';
       });
+  }
+
+  // ================= BUYURTMA ARXIVI =================
+  function axBind(box){
+    box.querySelectorAll('.ax-open').forEach(function(b){
+      b.addEventListener('click', function(){ haptic('select'); push({ view:'axView', id:parseInt(b.getAttribute('data-oid'),10) }); });
+    });
+  }
+  function axPost(action, body){
+    body.init_data = getInitData();
+    return apiPost('/api/public/arxiv/' + action, body).then(function(res){
+      var d = res.data || {};
+      if (!d.ok) throw new Error(d.error || t().orderErrGeneric);
+      return d;
+    }, function(){ throw new Error(L("Server bilan aloqa yo'q", 'Нет связи с сервером')); });
+  }
+  function axKun(n){ return n ? n + L(' kun', ' дн.') : L('Kafolatsiz', 'Без гарантии'); }
+
+  function renderAxView(entry){
+    mainView.innerHTML = '<div class="view"><div class="list-title">🧾 ' + L('Buyurtma', 'Заказ') + '</div><div id="axBox"><div class="empty">' + t().profileLoading + '</div></div></div>';
+    var box = mainView.querySelector('#axBox');
+    axPost('detail', { order_id: entry.id }).then(function(d){
+      if (!box.isConnected) return;
+      var o = d.order;
+      function row(k, v){ return (v === null || v === undefined || v === '') ? '' : '<div class="summary-row"><span class="k">' + k + '</span><span class="v" style="white-space:pre-line;text-align:right">' + esc(String(v)) + '</span></div>'; }
+      function head(x){ return '<div class="list-title" style="margin-top:16px;font-size:15px">' + x + '</div>'; }
+      function panel(x){ return '<div class="panel dashed">' + x + '</div>'; }
+      var html = panel(row('ID', o.kod) + row(L('Holati', 'Статус'), jobStatusLabel(o.holat))) +
+        head(L('Buyurtma', 'Заявка')) + panel(row(L('Berilgan sana', 'Дата заявки'), o.buyurtma_vaqti) + row(L('Xizmat', 'Услуга'), o.xizmat) +
+          row(L('Nosozlik', 'Неисправность'), o.muammo) + row(L('Hudud', 'Район'), [o.viloyat, o.tuman].filter(Boolean).join(' / ')) +
+          row(L('Manzil', 'Адрес'), o.manzil) + row(L('Mijoz', 'Клиент'), o.mijoz_ism) + row(L('Mijoz telefoni', 'Телефон клиента'), o.mijoz_telefon)) +
+        head(L('Usta', 'Мастер')) + panel(o.usta_ism ? row(L('Ismi', 'Имя'), o.usta_ism) + row(L('Telefoni', 'Телефон'), o.usta_telefon) +
+          row(L('Qabul qilgan', 'Принял'), o.qabul_vaqti) : row(L('Holati', 'Статус'), L('Hali usta olmagan', 'Мастер ещё не принял')));
+      if (o.toldirilgan) html += head(L('Bajarilgan ish', 'Выполненная работа')) + panel(row(L('Texnika', 'Техника'), o.texnika) + row(L('Model', 'Модель'), o.model) +
+          row(L('Seriya raqami', 'Серийный номер'), o.seriya) + row(L('Almashtirilgan qismlar', 'Заменённые детали'), o.qismlar || L("yo'q", 'нет')) +
+          row(L('Narxi', 'Цена'), mkFmt(o.narx || 0)) + row(L('Topshirilgan sana', 'Дата выдачи'), o.topshirilgan) +
+          row(L('Kafolat', 'Гарантия'), axKun(o.kafolat_kun)) + row(L('Kafolat tugaydi', 'Гарантия до'), o.kafolat_tugash));
+      else if (o.holat === 'bajarildi' || o.holat === 'tasdiqlandi') html += '<p class="note">' + L("Bu buyurtma arxiv joriy etilishidan oldin yopilgan, ish tafsilotlari yozilmagan.", 'Заказ закрыт до появления архива, детали работы не записаны.') + '</p>';
+      var extra = row(L('Mijoz javobi', 'Ответ клиента'), o.mijoz_vaqti) + row(L('Baho', 'Оценка'), o.baho ? '⭐ ' + o.baho : '') + row(L('Izoh', 'Отзыв'), o.izoh) +
+        row(L('Bajarilmaganlik sababi', 'Причина отказа'), o.bajarilmadi_sababi);
+      if (extra) html += head(L('Natija', 'Итог')) + panel(extra);
+      box.innerHTML = html;
+    }).catch(function(e){ if (box.isConnected) box.innerHTML = '<div class="empty">⚠️ ' + esc(e.message) + '</div>'; });
+  }
+
+  function renderAxForm(entry){
+    fwCss();
+    var f = entry.f || (entry.f = {});
+    var now = new Date(), bugun = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    if (!f.topshirilgan) f.topshirilgan = bugun;
+    if (f.kafolat_kun === undefined) f.kafolat_kun = 30;
+    mainView.innerHTML = '<div class="view"><div class="list-title">📝 ' + L('Ishni yopish', 'Закрытие заказа') + '</div><div id="axBox"><div class="empty">' + t().profileLoading + '</div></div></div>';
+    var box = mainView.querySelector('#axBox');
+    axPost('detail', { order_id: entry.id }).then(function(d){
+      if (!box.isConnected) return;
+      var o = d.order;
+      if (o.holat === 'bajarildi' || o.holat === 'tasdiqlandi') { box.innerHTML = '<div class="empty">✅ ' + L('Bu buyurtma allaqachon yopilgan', 'Заказ уже закрыт') + '</div>'; return; }
+      if (f.texnika === undefined) f.texnika = o.xizmat || '';
+      function input(k, label, ph, extra){ return '<label class="fw-lbl">' + label + '<input class="fw-input" data-k="' + k + '" placeholder="' + ph + '" value="' + esc(f[k] || '') + '" ' + (extra || 'maxlength="60"') + '></label>'; }
+      box.innerHTML = '<p class="note">' + esc(o.kod + ' · ' + o.mijoz_ism) + '</p>' +
+        input('topshirilgan', L('Topshirilgan sana', 'Дата выдачи'), '', 'type="date" max="' + bugun + '"') +
+        input('texnika', L('Texnika', 'Техника'), L('Televizor', 'Телевизор')) +
+        input('model', L('Model', 'Модель'), 'Samsung UE43AU7100') +
+        input('seriya', L("Seriya raqami (bo'lmasa «yo'q»)", 'Серийный номер (если нет — «нет»)'), '0ABC3XYZ') +
+        input('narx', L("Narxi, so'm (bepul bo'lsa 0)", 'Цена, сум (если бесплатно — 0)'), '150000', 'inputmode="numeric" maxlength="11"') +
+        '<label class="fw-lbl">' + L("Almashtirilgan ehtiyot qismlar (bo'lmasa bo'sh qoldiring)", 'Заменённые детали (если нет — оставьте пустым)') +
+          '<textarea class="fw-input" data-k="qismlar" maxlength="600" rows="3">' + esc(f.qismlar || '') + '</textarea></label>' +
+        '<div class="fw-lbl">' + L('Kafolat muddati', 'Срок гарантии') + '</div><div class="fw-chips" style="flex-wrap:wrap">' +
+          [30, 60, 90, 180, 365, 0].map(function(n){ return '<button type="button" class="fw-chip' + (f.kafolat_kun === n ? ' on' : '') + '" data-kun="' + n + '">' + axKun(n) + '</button>'; }).join('') + '</div>' +
+        '<button class="btn-primary fw-btn" id="axSave">✅ ' + L('Ishni yopish', 'Закрыть заказ') + '</button>';
+      box.querySelectorAll('[data-k]').forEach(function(el){ el.addEventListener('input', function(){ f[el.getAttribute('data-k')] = el.value; }); });
+      box.querySelectorAll('[data-kun]').forEach(function(c){
+        c.addEventListener('click', function(){ haptic('select'); f.kafolat_kun = +c.getAttribute('data-kun'); box.querySelectorAll('[data-kun]').forEach(function(x){ x.classList.toggle('on', x === c); }); });
+      });
+      var save = box.querySelector('#axSave');
+      save.addEventListener('click', function(){
+        if (!f.texnika || !f.model || !f.seriya || !f.narx && f.narx !== 0) { fwAlert(L("Texnika, model, seriya raqami va narxini to'ldiring", 'Заполните технику, модель, серийный номер и цену')); return; }
+        save.disabled = true;
+        var body = { order_id: entry.id }; Object.keys(f).forEach(function(k){ body[k] = f[k]; });
+        axPost('finish', body).then(function(){
+          haptic('ok');
+          state.stack[state.stack.length - 1] = { view:'axView', id: entry.id };
+          render();
+        }).catch(function(e){ save.disabled = false; fwAlert(e.message); });
+      });
+    }).catch(function(e){ if (box.isConnected) box.innerHTML = '<div class="empty">⚠️ ' + esc(e.message) + '</div>'; });
   }
 
   // ================= ANKETA (USTA BO'LISH) =================
@@ -10336,6 +10409,8 @@
     else if (entry.view === 'profileMasterLocation') renderProfileMasterLocation(entry);
     else if (entry.view === 'profileUser') renderProfileUser(entry);
     else if (entry.view === 'profileUserOrders') renderProfileUserOrders(entry);
+    else if (entry.view === 'axView') renderAxView(entry);
+    else if (entry.view === 'axForm') renderAxForm(entry);
     else if (entry.view === 'anketaGate') renderAnketaGate();
     else if (entry.view === 'anketaViloyat') renderAnketaViloyat();
     else if (entry.view === 'anketaTuman') renderAnketaTuman(entry);
@@ -13182,6 +13257,13 @@
   anInit();
   render();
   mkResumePending(false);
+  (function(){
+    var id = parseInt(mkQuery('finish'), 10);
+    if (!id) return;
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    if ((state.stack[state.stack.length - 1] || {}).view === 'oferta') return;
+    push({ view:'axForm', id:id, f:{} });
+  })();
   (function(){
     if (mkQuery('go') !== 'market') return;
     try { history.replaceState(null, '', location.pathname); } catch(e){}
