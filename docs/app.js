@@ -308,7 +308,7 @@
       anketaErrPhoto: "Iltimos, suratingizni yuklang",
       anketaContractTitle: "📜 Xizmat ko'rsatishda vositachilik shartnomasi",
       anketaContractHint: "Davom etishdan oldin shartnoma bilan tanishib chiqing",
-      anketaContractAgree: "✅ Roziman va imzolayman",
+      anketaContractAgree: "✅ Roziman, kafolat beraman va imzolayman",
       anketaContractDecline: "❌ Rad etaman",
       anketaContractDeclinedMsg: "Shartnoma imzolanmasdan turib usta sifatida ro'yxatdan o'tib bo'lmaydi.",
       anketaSubmitting: "Yuborilmoqda...",
@@ -584,7 +584,7 @@
       anketaErrPhoto: "Пожалуйста, загрузите своё фото",
       anketaContractTitle: "📜 Договор о посреднических услугах",
       anketaContractHint: "Ознакомьтесь с договором перед продолжением",
-      anketaContractAgree: "✅ Согласен и подписываю",
+      anketaContractAgree: "✅ Согласен, даю гарантию и подписываю",
       anketaContractDecline: "❌ Отказываюсь",
       anketaContractDeclinedMsg: "Без подписания договора регистрация мастером невозможна.",
       anketaSubmitting: "Отправка...",
@@ -7697,6 +7697,12 @@
           kv('📅 ' + L('Shu oy sotildi', 'Продано за месяц'), s.month_count + ' · ' + mkFmt(s.month_sum)) +
           kv('💰 ' + L('Jami sotildi', 'Всего продано'), s.total_count + ' · ' + mkFmt(s.total_sum)) +
           kv('⏳ ' + L('Tasdiqlash kutilmoqda', 'Ждут подтверждения'), s.waiting) + '</div>';
+        if ((d.takliflar || []).length) html += d.takliflar.map(function(t){
+          var nom = t.tur === 'obuna' ? L('obuna', 'подписки') : 'TOP';
+          return '<button class="btn-ghost fw-btn" data-ex="' + t.tur + '" data-narx="' + t.narx + '"' + (t.mumkin ? '' : ' disabled style="opacity:.5"') + '>🎁 ' +
+            L(t.narx + ' ball → ' + t.kun + ' kun ' + nom, t.narx + ' баллов → ' + t.kun + ' дн. ' + nom) + '</button>' +
+            (t.ishlatilgan ? '<p class="note">' + L('Har ' + t.oraliq + ' kunda bir marta', 'Раз в ' + t.oraliq + ' дней') + '</p>' : '');
+        }).join('');
         if (s.waiting) html += '<p class="note">' + L('Cheklar bot chatida turibdi, o\'sha yerda tasdiqlang.', 'Чеки находятся в чате с ботом, подтвердите их там.') + '</p>';
         html += head(L("E'lonlarim", 'Мои объявления') + ' (' + d.ads.length + ')') + (d.ads.map(function(a){
           return '<div class="panel"><p class="fw-title">' + esc(a.nomi) + '</p>' + fwRow(L('Texnika', 'Техника'), a.kategoriya) +
@@ -7726,6 +7732,15 @@
           b.disabled = true;
           fwApi('get', { id: +b.getAttribute('data-get') }).then(function(){ fwAlert(L('✅ Fayl bot chatiga yuborildi', '✅ Файл отправлен в чат с ботом')); })
             .catch(function(e){ fwAlert(e.message); }).then(function(){ b.disabled = false; });
+        });
+      });
+      box.querySelectorAll('[data-ex]').forEach(function(b){
+        b.addEventListener('click', function(){
+          var narx = +b.getAttribute('data-narx');
+          if (!confirm(L(narx + ' ball sarflanadi. Davom etasizmi?', 'Будет списано баллов: ' + narx + '. Продолжить?'))) return;
+          haptic('tap'); b.disabled = true;
+          fwApi('exchange', { tur: b.getAttribute('data-ex'), narx: narx }).then(function(r){ fwAlert(L('Tayyor. Muddat: ', 'Готово. Действует до: ') + r.gacha); render(); })
+            .catch(function(e){ b.disabled = false; fwAlert(e.message); });
         });
       });
       box.querySelectorAll('[data-del]').forEach(function(b){
