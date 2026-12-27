@@ -7627,6 +7627,25 @@
     return el;
   }
 
+  function fwUpload(meta, file, progress){
+    return new Promise(function(resolve, reject){
+      var fd = new FormData();
+      fd.append('init_data', getInitData());
+      fd.append('meta', JSON.stringify(meta));
+      fd.append('file', file, file.name);
+      var x = new XMLHttpRequest();
+      var offline = function(){ reject(new Error(L("Server bilan aloqa uzildi. \"Mening proshivkalarim\"ni tekshirib, qayta urinib ko'ring", 'Связь прервалась. Проверьте «Мои прошивки» и повторите'))); };
+      x.open('POST', API_BASE + '/api/public/fw/upload');
+      x.upload.onprogress = function(ev){ if (ev.lengthComputable) progress(Math.round(ev.loaded * 100 / ev.total)); };
+      x.onload = function(){
+        var d; try { d = JSON.parse(x.responseText); } catch(e){ return offline(); }
+        if (d.ok) resolve(d); else reject(new Error(d.error || L('Xatolik yuz berdi', 'Произошла ошибка')));
+      };
+      x.onerror = offline;
+      x.send(fd);
+    });
+  }
+
   function renderFwForm(entry){
     fwCss();
     var f = entry.f;
@@ -7650,7 +7669,9 @@
       input('karta', L('Karta raqami', 'Номер карты'), '8600 0000 0000 0000', 'inputmode="numeric" maxlength="19"') +
       input('karta_egasi', L('Karta egasi (ixtiyoriy)', 'Владелец карты (необязательно)'), '') +
       '</div>' +
-      '<button class="btn-primary fw-btn" id="fwSave">' + L('Davom etish — faylni botga yuborish', 'Далее — отправить файл в бот') + '</button></div>';
+      '<label class="fw-lbl">' + L('Proshivka fayli (50 MB gacha, bir nechta bo\'lsa zip)', 'Файл прошивки (до 50 МБ, несколько — в zip)') + '<input class="fw-input" type="file" id="fwFile"></label>' +
+      '<div class="note" id="fwFileName"></div>' +
+      '<button class="btn-primary fw-btn" id="fwSave">' + L("Joylash", 'Опубликовать') + '</button></div>';
 
     function paint(){
       mainView.querySelectorAll('[data-pay]').forEach(function(b){ b.classList.toggle('on', f.pullik === (b.getAttribute('data-pay') === '1')); });
@@ -7664,6 +7685,10 @@
       el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function(){ f[el.getAttribute('data-k')] = el.value; if (el.tagName === 'SELECT') paint(); });
     });
     paint();
+    var fileInput = mainView.querySelector('#fwFile');
+    function showFile(){ mainView.querySelector('#fwFileName').textContent = entry.file ? '📎 ' + entry.file.name + ' · ' + (entry.file.size / 1048576).toFixed(1) + ' MB' : ''; }
+    fileInput.addEventListener('change', function(){ entry.file = fileInput.files[0] || null; showFile(); });
+    showFile();
     var save = mainView.querySelector('#fwSave');
     save.addEventListener('click', function(){
       if (!f.kategoriya || !f.model || !f.shassi || (/Televizor/.test(f.kategoriya) && !f.tcon)) { fwAlert(L("Texnika, model va shassi raqamlarini to'ldiring", 'Заполните технику, модель и номера шасси')); return; }
@@ -7671,13 +7696,20 @@
       if (!getInitData()) { fwAlert(t().topishNoInitData); return; }
       save.disabled = true;
       var body = {}; Object.keys(f).forEach(function(k){ body[k] = f[k]; });
-      fwApi('create', body).then(function(){
+      var file = entry.file;
+      if (!file) { save.disabled = false; fwAlert(L('Proshivka faylini tanlang', 'Выберите файл прошивки')); return; }
+      var katta = file.size > 50 * 1024 * 1024;
+      if (katta && !confirm(L("Fayl 50 MB dan katta, uni ilovadan yuklab bo'lmaydi. Ma'lumot saqlanib, faylni bot chatida yuborasizmi?", 'Файл больше 50 МБ. Сохранить данные и отправить файл в чате бота?'))) { save.disabled = false; return; }
+      var label = save.textContent;
+      (katta ? fwApi('create', body) : fwUpload(body, file, function(p){
+        save.textContent = p < 100 ? L('Yuklanmoqda ', 'Загрузка ') + p + '%' : L('Botga yuborilmoqda...', 'Отправка в бота...');
+      })).then(function(r){
         haptic('ok');
-        var done = function(){ if (tg && tg.close) tg.close(); };
-        var msg = L('Endi bot chatiga proshivka faylini yuboring.', 'Теперь отправьте файл прошивки в чат с ботом.');
+        var msg = katta ? L('Endi bot chatiga proshivka faylini yuboring.', 'Теперь отправьте файл прошивки в чат с ботом.') : r.xabar;
+        var done = function(){ if (katta) { if (tg && tg.close) tg.close(); } else { if (save.isConnected) pop(); } };
         if (tg && tg.showAlert) { try { tg.showAlert(msg, done); return; } catch(e){} }
         alert(msg); done();
-      }).catch(function(e){ save.disabled = false; fwAlert(e.message); });
+      }).catch(function(e){ save.disabled = false; save.textContent = label; fwAlert(e.message); });
     });
   }
 
