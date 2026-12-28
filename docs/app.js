@@ -1141,6 +1141,9 @@
     if (entry.view === 'profileUserOrders') return t().profileOrdersTitle;
     if (entry.view === 'axView') return L('Buyurtma', 'Заказ');
     if (entry.view === 'axForm') return L('Ishni yopish', 'Закрытие заказа');
+    if (entry.view === 'chat') return L('Chat', 'Чат');
+    if (entry.view === 'joy') return L('Joylashuv', 'Местоположение');
+    if (entry.view === 'newOrder') return L('Yangi buyurtma', 'Новый заказ');
     if (entry.view === 'anketaGate') return t().menuAnketa;
     if (entry.view === 'anketaViloyat') return t().menuAnketa;
     if (entry.view === 'anketaTuman') return entry.viloyat;
@@ -2054,6 +2057,7 @@
             '<div class="job-time">🕐 ' + esc(j.claimed_at || '—') + '</div>' +
             sababTxt +
             '<button type="button" class="btn-ghost ax-open" data-oid="' + j.id + '" style="margin-top:10px">📄 ' + L("To'liq ma'lumot", 'Подробности') + '</button>' +
+            chatBtn(j.id, j.chat_yangi) +
             finishBtn +
             '</div>';
         }).join('');
@@ -2466,7 +2470,7 @@
     var o = entry.order || {};
     var fio = [o.familya, o.ism].filter(Boolean).join(' ') || '—';
     var loc = (o.lat != null && o.lon != null)
-      ? '<a class="tg" href="https://maps.google.com/?q=' + o.lat + ',' + o.lon + '" target="_blank">🗺 ' + t().viewOnMap + '</a>'
+      ? '<a class="tg" href="#" id="accMap">🗺 ' + t().viewOnMap + '</a>'
       : '';
     mainView.innerHTML =
       '<div class="view"><div class="detail-head">' +
@@ -2482,8 +2486,12 @@
       '<a class="tel" href="tel:' + esc(o.telefon || '') + '">📞 ' + esc(o.telefon || '—') + '</a>' +
       loc +
       '</div>' +
-      '<button class="btn-accept-order" id="btnBackToJobs" style="margin-top:16px">' + t().profileNewOrderAcceptedOk + '</button>' +
+      '<button class="btn-accept-order" id="accChat" style="margin-top:16px">💬 ' + L('Mijoz bilan chat', 'Чат с клиентом') + '</button>' +
+      '<button class="btn-accept-order" id="btnBackToJobs" style="margin-top:10px">' + t().profileNewOrderAcceptedOk + '</button>' +
       '</div>';
+    mainView.querySelector('#accChat').addEventListener('click', function(){ haptic('select'); push({ view:'chat', id:o.id }); });
+    var accMap = mainView.querySelector('#accMap');
+    if (accMap) accMap.addEventListener('click', function(ev){ ev.preventDefault(); haptic('select'); push({ view:'joy', lat:o.lat, lon:o.lon, nom:o.manzil || fio }); });
 
     mainView.querySelector('#btnBackToJobs').addEventListener('click', function(){
       haptic('select');
@@ -3457,6 +3465,7 @@
             '<div class="job-status">' + jobStatusLabel(o.status) + '</div>' +
             '<div class="job-time">🕐 ' + esc(o.created_at || '—') + '</div>' +
             '<button type="button" class="btn-ghost ax-open" data-oid="' + o.id + '" style="margin-top:10px">📄 ' + L("To'liq ma'lumot", 'Подробности') + '</button>' +
+            (o.master ? chatBtn(o.id, o.chat_yangi) : '') +
             actionHtml +
             '</div>';
         }).join('');
@@ -3558,7 +3567,13 @@
   }
 
   // ================= BUYURTMA ARXIVI =================
+  function chatBtn(id, n){
+    return '<button type="button" class="btn-ghost ch-open" data-oid="' + id + '" style="margin-top:10px;margin-left:8px">💬 ' + L('Chat', 'Чат') + (n ? ' (' + n + ')' : '') + '</button>';
+  }
   function axBind(box){
+    box.querySelectorAll('.ch-open').forEach(function(b){
+      b.addEventListener('click', function(){ haptic('select'); push({ view:'chat', id:parseInt(b.getAttribute('data-oid'),10) }); });
+    });
     box.querySelectorAll('.ax-open').forEach(function(b){
       b.addEventListener('click', function(){ haptic('select'); push({ view:'axView', id:parseInt(b.getAttribute('data-oid'),10) }); });
     });
@@ -3596,8 +3611,154 @@
       var extra = row(L('Mijoz javobi', 'Ответ клиента'), o.mijoz_vaqti) + row(L('Baho', 'Оценка'), o.baho ? '⭐ ' + o.baho : '') + row(L('Izoh', 'Отзыв'), o.izoh) +
         row(L('Bajarilmaganlik sababi', 'Причина отказа'), o.bajarilmadi_sababi);
       if (extra) html += head(L('Natija', 'Итог')) + panel(extra);
-      box.innerHTML = html;
+      var btns = o.usta_bor ? '<button type="button" class="btn-primary fw-btn" id="axChat">💬 ' + L('Chat', 'Чат') + '</button>' : '';
+      if (o.lat != null && o.lon != null) btns += '<button type="button" class="btn-ghost fw-btn" id="axMap">🗺 ' + L('Xaritada ko\'rish', 'Показать на карте') + '</button>';
+      if (!o.mijozman && o.holat === 'olindi') btns += '<button type="button" class="btn-ghost fw-btn" id="axDone">📝 ' + L('Ishni yopish', 'Закрыть заказ') + '</button>';
+      fwCss();
+      box.innerHTML = btns + html;
+      function go(id, entryNew){ var b = box.querySelector(id); if (b) b.addEventListener('click', function(){ haptic('select'); push(entryNew); }); }
+      go('#axChat', { view:'chat', id:o.id });
+      go('#axMap', { view:'joy', lat:o.lat, lon:o.lon, nom:o.manzil });
+      go('#axDone', { view:'axForm', id:o.id, f:{} });
     }).catch(function(e){ if (box.isConnected) box.innerHTML = '<div class="empty">⚠️ ' + esc(e.message) + '</div>'; });
+  }
+
+  // ---- Botdan kirgan usta: yangi buyurtmani ko'rib, qabul qiladi ----
+  function chPost(action, body){
+    body.init_data = getInitData();
+    return apiPost('/api/public/chat/' + action, body).then(function(res){
+      var d = res.data || {};
+      if (!d.ok) throw new Error(d.error || t().orderErrGeneric);
+      return d;
+    }, function(){ throw new Error(L("Server bilan aloqa yo'q", 'Нет связи с сервером')); });
+  }
+  function renderNewOrder(entry){
+    mainView.innerHTML = '<div class="view"><div class="list-title">🆕 ' + L('Yangi buyurtma', 'Новый заказ') + '</div><div id="noBox"><div class="empty">' + t().profileLoading + '</div></div></div>';
+    var box = mainView.querySelector('#noBox');
+    chPost('order', { order_id: entry.id }).then(function(d){
+      if (!box.isConnected) return;
+      if (d.holat === 'meniki') { state.stack[state.stack.length - 1] = { view:'axView', id:entry.id }; render(); return; }
+      if (d.holat === 'band') { box.innerHTML = '<div class="empty">😔 ' + L('Bu buyurtmani boshqa usta oldi yoki u yopilgan', 'Заказ уже занят или закрыт') + '</div>'; return; }
+      var o = d.order;
+      function row(k, v){ return v ? '<div class="summary-row"><span class="k">' + k + '</span><span class="v" style="text-align:right">' + esc(v) + '</span></div>' : ''; }
+      fwCss();
+      box.innerHTML = '<div class="panel dashed">' + row('ID', o.kod) + row('🔧', o.xizmat) + row('💬', o.muammo) +
+        row('📍', [o.viloyat, o.tuman].filter(Boolean).join(' / ')) + row('🏠', o.manzil) + row('🕐', o.vaqt) + '</div>' +
+        '<p class="note">' + L('Mijoz ismi, telefoni va xaritadagi joylashuvi buyurtmani olganingizdan keyin ochiladi.', 'Имя, телефон и точка на карте откроются после принятия.') + '</p>' +
+        '<button class="btn-primary fw-btn" id="noTake">✅ ' + L('Buyurtmani olish', 'Принять заказ') + '</button>' +
+        '<button class="btn-ghost fw-btn" id="noAll">💬 ' + L('Narx taklif qilish / boshqa buyurtmalar', 'Предложить цену / другие заказы') + '</button>';
+      box.querySelector('#noAll').addEventListener('click', function(){ haptic('select'); push({ view:'profileMasterNewOrders', offset:0 }); });
+      var take = box.querySelector('#noTake');
+      take.addEventListener('click', function(){
+        take.disabled = true;
+        apiPost('/api/public/profile/master/order/accept', { init_data: getInitData(), order_id: entry.id }).then(function(r){
+          if (r.data && r.data.ok) { haptic('ok'); state.stack[state.stack.length - 1] = { view:'axView', id:entry.id }; render(); }
+          else { take.disabled = false; fwAlert((r.data && r.data.error) || t().orderErrGeneric); }
+        }).catch(function(){ take.disabled = false; fwAlert(t().orderErrGeneric); });
+      });
+    }).catch(function(e){ if (box.isConnected) box.innerHTML = '<div class="empty">⚠️ ' + esc(e.message) + '</div>'; });
+  }
+
+  // ---- Chat ----
+  function chCss(){
+    if (document.getElementById('chCss')) return;
+    var s = document.createElement('style'); s.id = 'chCss';
+    s.textContent = '.ch-list{display:flex;flex-direction:column;gap:8px;height:52vh;overflow-y:auto;padding:4px 2px;-webkit-overflow-scrolling:touch}' +
+      '.ch-msg{max-width:82%;padding:9px 12px;border-radius:14px;background:var(--bg-panel);border:1px solid var(--border);white-space:pre-wrap;word-break:break-word;align-self:flex-start;font-size:15px}' +
+      '.ch-msg.men{align-self:flex-end;background:var(--amber);color:#111;border-color:transparent}' +
+      '.ch-msg small{display:block;opacity:.6;font-size:10.5px;margin-top:3px;text-align:right}' +
+      '.ch-msg img{display:block;max-width:100%;border-radius:10px;min-height:60px}' +
+      '.ch-bar{display:flex;gap:8px;margin-top:10px;align-items:flex-end}' +
+      '.ch-bar textarea{flex:1;min-width:0;resize:none;font-size:16px}' +
+      '.ch-bar button,.ch-bar label{flex:none;border-radius:12px;border:1px solid var(--border);background:var(--bg-panel);color:var(--text-1);padding:11px 14px;font-size:18px}';
+    document.head.appendChild(s);
+  }
+  function renderChat(entry){
+    fwCss(); chCss();
+    mainView.innerHTML = '<div class="view"><div class="list-title" id="chTitle">💬 ' + L('Chat', 'Чат') + '</div>' +
+      '<p class="note">' + L("Yozishmalar saqlanadi, nizo bo'lganda admin ko'rishi mumkin.", 'Переписка сохраняется, при споре её может увидеть админ.') + '</p>' +
+      '<div class="ch-list" id="chList"></div>' +
+      '<div class="ch-bar" id="chBar" style="display:none"><label>📷<input type="file" accept="image/*" id="chFile" style="display:none"></label>' +
+      '<textarea class="fw-input" id="chText" rows="1" maxlength="1000" placeholder="' + L('Xabar yozing...', 'Сообщение...') + '"></textarea>' +
+      '<button type="button" id="chSend">➤</button></div></div>';
+    var list = mainView.querySelector('#chList'), bar = mainView.querySelector('#chBar'),
+        text = mainView.querySelector('#chText'), send = mainView.querySelector('#chSend'),
+        file = mainView.querySelector('#chFile'), last = 0, busy = false, first = true;
+    function add(m){
+      var el = document.createElement('div');
+      el.className = 'ch-msg' + (m.men ? ' men' : '');
+      if (m.matn) el.appendChild(document.createTextNode(m.matn));
+      if (m.rasm) {
+        var img = document.createElement('img'); el.appendChild(img);
+        chPost('rasm', { id:m.id }).then(function(d){ img.onload = function(){ list.scrollTop = list.scrollHeight; }; img.src = d.rasm; }).catch(function(){});
+      }
+      var tm = document.createElement('small'); tm.textContent = String(m.vaqt || '').slice(5); el.appendChild(tm);
+      list.appendChild(el);
+    }
+    function load(){
+      if (busy || !list.isConnected) return Promise.resolve();
+      busy = true;
+      return chPost('list', { order_id: entry.id, after: last }).then(function(d){
+        busy = false;
+        if (!list.isConnected) return;
+        var bottom = first || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+        mainView.querySelector('#chTitle').textContent = '💬 ' + d.ism + ' · ' + d.kod;
+        if (first) { list.innerHTML = ''; first = false; }
+        var empty = list.querySelector('.empty'); if (empty && d.items.length) empty.remove();
+        d.items.forEach(function(m){ if (m.id > last) { last = m.id; add(m); } });
+        if (!list.children.length) list.innerHTML = '<div class="empty">' + L('Hozircha xabar yo\'q', 'Сообщений пока нет') + '</div>';
+        bar.style.display = d.ochiq ? 'flex' : 'none';
+        if (bottom) list.scrollTop = list.scrollHeight;
+      }).catch(function(e){ busy = false; if (first && list.isConnected) list.innerHTML = '<div class="empty">⚠️ ' + esc(e.message) + '</div>'; });
+    }
+    function post(body){
+      send.disabled = true;
+      body.order_id = entry.id;
+      return chPost('send', body).then(function(){
+        send.disabled = false; haptic('tap');
+        busy = false;
+        return load().then(function(){ list.scrollTop = list.scrollHeight; });
+      }).catch(function(e){ send.disabled = false; fwAlert(e.message); throw e; });
+    }
+    send.addEventListener('click', function(){
+      var v = text.value.trim();
+      if (!v) return;
+      post({ matn:v }).then(function(){ text.value = ''; }).catch(function(){});
+    });
+    file.addEventListener('change', function(){
+      var f = file.files[0]; file.value = '';
+      if (!f) return;
+      resizeImageToDataUrl(f).then(function(url){ return post({ rasm:url }); }).catch(function(){});
+    });
+    load();
+    var timer = setInterval(function(){
+      if (!list.isConnected) { clearInterval(timer); return; }
+      if (!document.hidden) load();
+    }, 3000);
+  }
+
+  // ---- Ilova ichidagi xarita ----
+  function renderJoy(entry){
+    mapInjectCss(); fwCss();
+    mainView.innerHTML = '<div class="view"><div class="list-title">🗺 ' + L('Joylashuv', 'Местоположение') + '</div>' +
+      (entry.nom ? '<p class="note">' + esc(entry.nom) + '</p>' : '') +
+      '<div class="mapx dark" style="height:56vh"><div class="mapx-canvas" id="joyMap"></div></div>' +
+      '<button type="button" class="btn-ghost fw-btn" id="joyRoute">🧭 ' + L("Yo'l ko'rsatish (navigator)", 'Маршрут (навигатор)') + '</button></div>';
+    var canvas = mainView.querySelector('#joyMap');
+    mainView.querySelector('#joyRoute').addEventListener('click', function(){
+      haptic('select');
+      mkOpenExternal(entry.url || ('https://www.google.com/maps/dir/?api=1&destination=' + entry.lat + ',' + entry.lon));
+    });
+    mapEnsureLib().then(function(){
+      if (!canvas.isConnected) return;
+      var LF = window.L, map = LF.map(canvas, { zoomControl:true });
+      map.setView([entry.lat, entry.lon], 16);
+      LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; OpenStreetMap' }).addTo(map);
+      LF.circleMarker([entry.lat, entry.lon], { radius:11, color:'#fff', weight:3, fillColor:'#ff8c42', fillOpacity:1 }).addTo(map);
+      setTimeout(function(){ map.invalidateSize(); }, 300);
+    }).catch(function(){
+      if (canvas.isConnected) canvas.innerHTML = '<div class="empty">' + L('Xarita yuklanmadi, internetni tekshiring', 'Карта не загрузилась') + '</div>';
+    });
   }
 
   function renderAxForm(entry){
@@ -10411,6 +10572,9 @@
     else if (entry.view === 'profileUserOrders') renderProfileUserOrders(entry);
     else if (entry.view === 'axView') renderAxView(entry);
     else if (entry.view === 'axForm') renderAxForm(entry);
+    else if (entry.view === 'chat') renderChat(entry);
+    else if (entry.view === 'joy') renderJoy(entry);
+    else if (entry.view === 'newOrder') renderNewOrder(entry);
     else if (entry.view === 'anketaGate') renderAnketaGate();
     else if (entry.view === 'anketaViloyat') renderAnketaViloyat();
     else if (entry.view === 'anketaTuman') renderAnketaTuman(entry);
@@ -12801,7 +12965,11 @@
         var b = e.target.closest ? e.target.closest('button[data-dir]') : null;
         if (!b) return;
         var f = (S.dv.shown || [])[parseInt(b.getAttribute('data-fi'), 10)];
-        if (f) { haptic('select'); svOpenUrl(svDirUrl(f)); }
+        if (!f) return;
+        haptic('select');
+        var la = parseFloat(f.lat), lo = parseFloat(f.lon);
+        if (isFinite(la) && isFinite(lo)) push({ view:'joy', lat:la, lon:lo, nom:f.manzil || f.tuman || '', url:svDirUrl(f) });
+        else svOpenUrl(svDirUrl(f));
       });
       var tgb = $('svTg');
       if (tgb) tgb.addEventListener('click', function(){
@@ -13258,11 +13426,12 @@
   render();
   mkResumePending(false);
   (function(){
-    var id = parseInt(mkQuery('finish'), 10);
+    var views = { finish:'axForm', chat:'chat', order:'newOrder' }, key = null, id = 0;
+    Object.keys(views).forEach(function(k){ var v = parseInt(mkQuery(k), 10); if (v) { key = k; id = v; } });
     if (!id) return;
     try { history.replaceState(null, '', location.pathname); } catch(e){}
     if ((state.stack[state.stack.length - 1] || {}).view === 'oferta') return;
-    push({ view:'axForm', id:id, f:{} });
+    push({ view:views[key], id:id, f:{} });
   })();
   (function(){
     if (mkQuery('go') !== 'market') return;
