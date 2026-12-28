@@ -3612,11 +3612,19 @@
         row(L('Bajarilmaganlik sababi', 'Причина отказа'), o.bajarilmadi_sababi);
       if (extra) html += head(L('Natija', 'Итог')) + panel(extra);
       var btns = o.usta_bor ? '<button type="button" class="btn-primary fw-btn" id="axChat">💬 ' + L('Chat', 'Чат') + '</button>' : '';
+      if (o.kafolat_rasm_bor) btns += '<button type="button" class="btn-ghost fw-btn" id="axPaper">📄 ' + L("Kafolat qog'ozi", 'Гарантийный талон') + '</button><div id="axPaperBox"></div>';
       if (o.lat != null && o.lon != null) btns += '<button type="button" class="btn-ghost fw-btn" id="axMap">🗺 ' + L('Xaritada ko\'rish', 'Показать на карте') + '</button>';
       if (!o.mijozman && o.holat === 'olindi') btns += '<button type="button" class="btn-ghost fw-btn" id="axDone">📝 ' + L('Ishni yopish', 'Закрыть заказ') + '</button>';
       fwCss();
       box.innerHTML = btns + html;
       function go(id, entryNew){ var b = box.querySelector(id); if (b) b.addEventListener('click', function(){ haptic('select'); push(entryNew); }); }
+      var paper = box.querySelector('#axPaper');
+      if (paper) paper.addEventListener('click', function(){
+        paper.disabled = true;
+        axPost('rasm', { order_id: o.id }).then(function(r){
+          box.querySelector('#axPaperBox').innerHTML = '<img src="' + r.rasm + '" alt="" style="max-width:100%;border-radius:12px;display:block;margin:6px 0">';
+        }).catch(function(e){ paper.disabled = false; fwAlert(e.message); });
+      });
       go('#axChat', { view:'chat', id:o.id });
       go('#axMap', { view:'joy', lat:o.lat, lon:o.lon, nom:o.manzil });
       go('#axDone', { view:'axForm', id:o.id, f:{} });
@@ -3785,7 +3793,23 @@
           '<textarea class="fw-input" data-k="qismlar" maxlength="600" rows="3">' + esc(f.qismlar || '') + '</textarea></label>' +
         '<div class="fw-lbl">' + L('Kafolat muddati', 'Срок гарантии') + '</div><div class="fw-chips" style="flex-wrap:wrap">' +
           [30, 60, 90, 180, 365, 0].map(function(n){ return '<button type="button" class="fw-chip' + (f.kafolat_kun === n ? ' on' : '') + '" data-kun="' + n + '">' + axKun(n) + '</button>'; }).join('') + '</div>' +
+        '<label class="fw-lbl">📄 ' + L("Kafolat qog'ozi rasmi (ixtiyoriy)", 'Фото гарантийного талона (необязательно)') +
+          '<input class="fw-input" type="file" accept="image/*" id="axPhoto"></label><div id="axPrev"></div>' +
         '<button class="btn-primary fw-btn" id="axSave">✅ ' + L('Ishni yopish', 'Закрыть заказ') + '</button>';
+      var prev = box.querySelector('#axPrev'), photo = box.querySelector('#axPhoto');
+      function showPrev(){
+        prev.innerHTML = f.kafolat_rasm ? '<img src="' + f.kafolat_rasm + '" alt="" style="max-width:100%;border-radius:12px;display:block;margin:6px 0">' +
+          '<button type="button" class="btn-ghost fw-btn" id="axDrop">🗑 ' + L('Rasmni olib tashlash', 'Убрать фото') + '</button>' : '';
+        var drop = prev.querySelector('#axDrop');
+        if (drop) drop.addEventListener('click', function(){ delete f.kafolat_rasm; photo.value = ''; showPrev(); });
+      }
+      photo.addEventListener('change', function(){
+        var file = photo.files && photo.files[0];
+        if (!file) return;
+        resizeImageToDataUrl(file).then(function(url){ f.kafolat_rasm = url; showPrev(); })
+          .catch(function(){ fwAlert(L('Rasmni o\'qib bo\'lmadi', 'Не удалось прочитать фото')); });
+      });
+      showPrev();
       box.querySelectorAll('[data-k]').forEach(function(el){ el.addEventListener('input', function(){ f[el.getAttribute('data-k')] = el.value; }); });
       box.querySelectorAll('[data-kun]').forEach(function(c){
         c.addEventListener('click', function(){ haptic('select'); f.kafolat_kun = +c.getAttribute('data-kun'); box.querySelectorAll('[data-kun]').forEach(function(x){ x.classList.toggle('on', x === c); }); });
@@ -10514,12 +10538,43 @@
     } catch(x){}
   }
 
+  // ---- Telegram administratori: server tasdiqlasa, bosh sahifada admin tugmasi chiqadi ----
+  var adminOk = false;
+  function adminButton(){
+    var old = document.getElementById('adminFab');
+    var show = adminOk && state.stack.length === 1;
+    if (!show) { if (old) old.remove(); return; }
+    if (old) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'adminFab'; b.textContent = '🛠 Admin';
+    b.style.cssText = 'position:fixed;right:14px;bottom:18px;z-index:9000;border:0;border-radius:24px;padding:12px 18px;font:600 15px system-ui,sans-serif;background:#2f7cf6;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer';
+    b.addEventListener('click', function(){ haptic('select'); openAdmin(); });
+    document.body.appendChild(b);
+  }
+  function openAdmin(){
+    function go(){ window.AdminUI.open({ base:API_BASE, initData:getInitData(), tg:tg, resize:resizeImageToDataUrl, onClose:render }); }
+    if (window.AdminUI) return go();
+    var s = document.createElement('script');
+    s.src = 'admin.js?v=20261228a';
+    s.onload = go;
+    s.onerror = function(){ s.remove(); fwAlert(L("Admin sahifa yuklanmadi", 'Не удалось загрузить админку')); };
+    document.head.appendChild(s);
+  }
+  function adminCheck(){
+    if (!API_BASE || !getInitData()) return;
+    fetch(API_BASE + '/api/admin/me', { cache:'no-store', headers:{ 'X-Tg-Init': getInitData() } })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ if (d && d.ok) { adminOk = true; adminButton(); } })
+      .catch(function(){});
+  }
+
   function render(){
     var entry = state.stack[state.stack.length - 1];
     anView(entry);
     mapCleanup();
     fvStop();
     if (entry.view !== 'mainMenu') mxStop();
+    adminButton();
     mkPayCleanup();
     backBtn.classList.toggle('show', state.stack.length > 1);
     renderCrumb();
@@ -13424,6 +13479,7 @@
 
   anInit();
   render();
+  adminCheck();
   mkResumePending(false);
   (function(){
     var views = { finish:'axForm', chat:'chat', order:'newOrder' }, key = null, id = 0;
