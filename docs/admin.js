@@ -715,9 +715,38 @@
     });
   }
 
+  // ================= VERIFIKATSIYA =================
+  var FACE_ST = { tekshiruvda:'⏳ Tekshirilmoqda', tasdiqlandi:'✅ Tasdiqlangan', rad:'❌ Rad etilgan' };
+  function faces(state, alive){
+    return tabbed(state, 'status', [['tekshiruvda','Kutilmoqda'],['tasdiqlandi','Tasdiqlangan'],['rad','Rad etilgan']], function(st){
+      return load('/api/admin/faces', alive, function(d){
+        var items = d.items.filter(function(i){ return i.holat === st; });
+        if (!items.length) add(empty("Yozuv yo'q"));
+        items.slice(0, 20).forEach(function(i){
+          var pics = el('div', { class:'ad-faces' });
+          var c = card((i.ism || i.tg_id) + ' · ' + FACE_ST[i.holat], i, [['tg_id','Telegram ID'],['telefon','Telefon'],['vaqt','Suratga olingan'],['sabab','Rad sababi']], [
+            i.holat !== 'tasdiqlandi' ? act('✅ Tasdiqlash', '/api/admin/face', { tg_id:i.tg_id, qaror:true }, 'ok') : null,
+            i.holat !== 'rad' ? btn('❌ Rad etish', function(){
+              formPage('Rad etish: ' + (i.ism || i.tg_id), [['sabab','Sabab (ustaga yuboriladi)','area']], {}, function(all){
+                return save('/api/admin/face', { tg_id:i.tg_id, qaror:false, sabab:all.sabab });
+              }, '❌ Rad etish');
+            }, 'bad') : null].filter(Boolean));
+          c.appendChild(pics);
+          i.faces.forEach(function(f){
+            var img = el('img', { alt:f.step });
+            pics.appendChild(img);
+            get('/api/masters/' + i.tg_id + '/face/' + f.id).then(function(blob){ img.src = URL.createObjectURL(blob); }).catch(function(){ img.alt = 'surat yuklanmadi'; });
+          });
+          add(c);
+        });
+        if (items.length > 20) add(note('Yana ' + (items.length - 20) + " ta bor: avval yuqoridagilarni ko'rib chiqing."));
+      });
+    });
+  }
+
   // ================= BOSH SAHIFA =================
   var SECTIONS = [
-    ['👨‍🔧','Ustalar', masters, 'ustalar'], ['📦','Buyurtmalar', orders], ['🗄','Arxiv', arxiv], ['⚠️','Shikoyatlar', complaints, 'shikoyatlar'],
+    ['👨‍🔧','Ustalar', masters, 'ustalar'], ['🪪','Verifikatsiya', faces, 'yuz'], ['📦','Buyurtmalar', orders], ['🗄','Arxiv', arxiv], ['⚠️','Shikoyatlar', complaints, 'shikoyatlar'],
     ['💾','Proshivka', firmware, 'proshivka'], ['🛒','Market', market], ['♻️','B/U qismlar', usedParts, 'bu'], ['🖨','Printer ADJ', adj],
     ['🏢','Servis markazlari', servis], ['🧰','Foydali ilovalar', apps], ['💰','Daromad', income], ['📄','Shartnomalar', contracts],
     ['👥','Foydalanuvchilar', users], ['📢','Xabar yuborish', broadcast], ['📊','Statistika', stats], ['🏷','Narxlar', prices],
@@ -749,6 +778,7 @@
     '#adm .ad-lbl{display:block;margin:8px 0;font-size:13px}#adm .ad-lbl.inline{display:flex;justify-content:space-between;align-items:center;gap:10px}#adm .ad-lbl input[type=checkbox]{width:20px;height:20px}' +
     '#adm .ad-input{display:block;width:100%;margin-top:4px;padding:10px;border-radius:10px;border:1px solid rgba(128,128,128,.35);background:var(--tg-theme-secondary-bg-color,#1a2133);color:inherit;font:16px system-ui,sans-serif}' +
     '#adm .ad-checks{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:220px;overflow-y:auto;margin-top:6px}#adm .ad-checks label{display:flex;gap:6px;align-items:center}' +
+    '#adm .ad-faces{display:flex;gap:6px;margin-top:8px}#adm .ad-faces img{flex:1;min-width:0;border-radius:10px}' +
     '#adm .ad-img{display:block;max-width:100%;border-radius:12px;margin:8px 0}#adm .ad-toast{position:fixed;left:16px;right:16px;bottom:20px;z-index:3;padding:12px;border-radius:12px;background:#111827;color:#fff;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4)}';
 
   function close(){

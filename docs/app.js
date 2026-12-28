@@ -1867,7 +1867,7 @@
       '<button class="row" id="btnMasterStats"><span class="idx">📊</span><span class="lbl">' + t().profileStatsBtn + '</span><span class="chev">→</span></button>' +
       '<button class="row" id="btnEditMaster"><span class="idx">✏️</span><span class="lbl">' + t().profileEditBtn + '</span><span class="chev">→</span></button>' +
       '<button class="row" id="btnMasterJobs"><span class="idx">📋</span><span class="lbl">' + t().profileJobsBtn + '</span><span class="chev">→</span></button>' +
-      (m.face_verified === false ? '<button class="row" id="btnMasterFace"><span class="idx">🧑</span><span class="lbl">' + L('Yuzni tasdiqlash','Подтвердить лицо') + '</span><span class="chev">→</span></button>' : '') +
+      '<button class="row" id="btnMasterFace"><span class="idx">🪪</span><span class="lbl">' + L('Verifikatsiya','Верификация') + '<br><small>' + faceHolatMatn(m) + '</small></span><span class="chev">→</span></button>' +
       '</div>' +
       '</div>';
 
@@ -1901,7 +1901,13 @@
       push({ view:'profileEditMaster', master: m });
     });
     var faceBtn = mainView.querySelector('#btnMasterFace');
-    if (faceBtn) faceBtn.addEventListener('click', function(){ haptic('select'); lvInjectCss(); push({ view:'faceCapture', mode:'profile', master: m }); });
+    if (faceBtn) faceBtn.addEventListener('click', function(){
+      haptic('select');
+      var h = faceHolat(m);
+      if (h === 'tasdiqlandi') return fwAlert(L("Yuzingiz tasdiqlangan.", 'Ваше лицо подтверждено.'));
+      if (h === 'tekshiruvda') return fwAlert(L('Suratlaringiz administratorga yuborilgan. Tekshirilgach xabar beramiz.', 'Снимки отправлены администратору. Сообщим после проверки.'));
+      lvInjectCss(); push({ view:'faceCapture', mode:'profile', master: m });
+    });
     mainView.querySelector('#btnMasterJobs').addEventListener('click', function(){
       haptic('select');
       push({ view:'profileMasterJobs', offset: 0 });
@@ -6306,6 +6312,14 @@
 
   // ---- Yuzni tasdiqlash (jonli kamera, 3 qadam) ----
   var FV_STEPS = ['front', 'left', 'right'];
+  function faceHolat(m){ return m.face_holat || (m.face_verified ? 'tekshiruvda' : 'yoq'); }
+  function faceHolatMatn(m){
+    var h = faceHolat(m);
+    if (h === 'tasdiqlandi') return '✅ ' + L('Tasdiqlangan', 'Подтверждено');
+    if (h === 'tekshiruvda') return '⏳ ' + L('Tekshirilmoqda', 'На проверке');
+    if (h === 'rad') return '❌ ' + L('Rad etildi, qayta suratga tushing', 'Отклонено, переснимите') + (m.face_sabab ? ': ' + esc(m.face_sabab) : '');
+    return L('Yuzingizni kamera orqali tasdiqlang', 'Подтвердите лицо через камеру');
+  }
   var fv = { stream:null, shots:[null,null,null], step:0, detector:false, busy:false, entry:null };
   function fvPrompt(i){
     return [L("To'g'ri qarang","Смотрите прямо"), L("Boshingizni chapga buring","Поверните голову влево"), L("Boshingizni o'ngga buring","Поверните голову вправо")][i];
@@ -6413,10 +6427,10 @@
     }).then(function(res){
       if (res.data && res.data.ok) {
         haptic('ok');
-        var e = fv.entry; if (e && e.master) e.master.face_verified = true;
+        var e = fv.entry; if (e && e.master) { e.master.face_verified = true; e.master.face_holat = 'tekshiruvda'; }
         state.stack = state.stack.slice(0, -1);
         var prev = state.stack[state.stack.length - 1];
-        if (prev && prev.master) prev.master.face_verified = true;
+        if (prev && prev.master) { prev.master.face_verified = true; prev.master.face_holat = 'tekshiruvda'; }
         render();
       } else {
         btn.disabled = false; btn.textContent = L('Yuborish','Отправить');
@@ -10555,7 +10569,7 @@
     function go(){ window.AdminUI.open({ base:API_BASE, initData:getInitData(), tg:tg, resize:resizeImageToDataUrl, onClose:render }); }
     if (window.AdminUI) return go();
     var s = document.createElement('script');
-    s.src = 'admin.js?v=20261228a';
+    s.src = 'admin.js?v=20261228b';
     s.onload = go;
     s.onerror = function(){ s.remove(); fwAlert(L("Admin sahifa yuklanmadi", 'Не удалось загрузить админку')); };
     document.head.appendChild(s);
