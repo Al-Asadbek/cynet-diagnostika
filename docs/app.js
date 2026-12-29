@@ -1829,8 +1829,14 @@
     var manzil = m.viloyat ? (m.viloyat + (m.tuman ? ' — ' + m.tuman : '')) : '—';
     var isBusy = !!m.band;
 
+    var top = pfMasterTop(m);
     mainView.innerHTML =
-      '<div class="view">' + pfMasterTop(m) +
+      '<div class="view">' + top.top +
+      '<div class="profile-actions pf-info-btn" style="margin-top:14px"><button type="button" class="row" id="btnPfInfo" aria-expanded="' + !!state.pfOpen + '">' +
+        '<span class="idx">ℹ️</span><span class="lbl">' + L("Ma'lumotlarim", 'Мои данные') +
+        '<small style="display:block;opacity:.65">' + L('Holat, aloqa, obuna, qulayliklar', 'Статус, контакты, подписка, удобства') + '</small></span>' +
+        '<span class="chev">' + (state.pfOpen ? '↑' : '↓') + '</span></button></div>' +
+      '<div id="pfInfo"' + (state.pfOpen ? '' : ' style="display:none"') + '>' + top.info +
       '<div class="panel dashed pf-rise" style="--i:4;margin-top:14px">' +
       '<div class="summary-row"><span class="k">' + t().profileAvailTitle + '</span></div>' +
       '<div class="avail-toggle" id="availToggle">' +
@@ -1859,6 +1865,7 @@
       '<div class="summary-row"><span class="k">📅 ' + L("Shu oy sotildi","Продано за месяц") + '</span><span class="v" id="pfQmM">…</span></div>' +
       '<div class="summary-row"><span class="k">💰 ' + L("Shu oy daromad","Доход за месяц") + '</span><span class="v" id="pfQmR">…</span></div>' +
       '</div>' +
+      '</div>' +
       '<div class="profile-actions">' +
       '<button class="row" id="btnQmMy"><span class="idx">🔩</span><span class="lbl">' + L("B/U qismlarim va sotuvlar","Мои Б/У запчасти и продажи") + '</span><span class="chev">→</span></button>' +
       '<button class="row" id="btnMasterNewOrders"><span class="idx">🆕</span><span class="lbl">' + t().profileNewOrdersBtn + '</span>' +
@@ -1872,6 +1879,14 @@
       '</div>';
 
     pfBindMasterTop(m);
+    var infoBtn = mainView.querySelector('#btnPfInfo'), infoBox = mainView.querySelector('#pfInfo');
+    infoBtn.addEventListener('click', function(){
+      haptic('select');
+      state.pfOpen = !state.pfOpen;
+      infoBox.style.display = state.pfOpen ? '' : 'none';
+      infoBtn.setAttribute('aria-expanded', String(state.pfOpen));
+      infoBtn.querySelector('.chev').textContent = state.pfOpen ? '↑' : '↓';
+    });
     pfQismBox();
     fwProfile();
 
@@ -1978,11 +1993,59 @@
       }).join('') + '</div>';
     }
 
+    function qisqa(n){
+      if (n >= 1e6) return (Math.round(n / 1e5) / 10) + ' ' + L('mln', 'млн');
+      if (n >= 1e3) return Math.round(n / 1e3) + L('k', 'т');
+      return String(n);
+    }
+    function daromadChart(dr, per){
+      var items = dr[per] || [], max = items.reduce(function(m, it){ return Math.max(m, it.sum); }, 0);
+      if (!max) return '<p class="note">' + L("Bu davrda daromad yozilmagan", 'За этот период доходов нет') + '</p>';
+      return '<div class="stats-chart" style="overflow-x:auto">' + items.map(function(it){
+        return '<div class="sc-col" style="min-width:40px" title="' + mkFmt(it.sum) + '"><div class="sc-val">' + (it.sum ? qisqa(it.sum) : '') + '</div>' +
+          '<div class="sc-bar" style="height:' + Math.max(4, Math.round(it.sum / max * 78)) + 'px"></div>' +
+          '<div class="sc-label">' + esc(it.label) + '</div></div>';
+      }).join('') + '</div>';
+    }
+    function daromadHtml(dr){
+      var per = entry.dper || 'days';
+      function kart(x, nom){
+        return '<div class="stat-card"><div class="stat-num" style="font-size:17px">' + mkFmt(x.sum) + '</div><div class="stat-lbl">' + nom + ' · ' + x.soni + ' ' + L('ish', 'раб.') + '</div></div>';
+      }
+      return '<div class="panel dashed" id="drBox"><div class="stat-block-title">💰 ' + L('Botdan daromadim', 'Мой доход через бота') + '</div>' +
+        '<div class="stats-summary">' + kart(dr.today, L('Bugun', 'Сегодня')) + kart(dr.week, L('Shu hafta', 'Неделя')) +
+          kart(dr.month, L('Shu oy', 'Месяц')) + kart(dr.year, L('Shu yil', 'Год')) + '</div>' +
+        '<div class="stats-tabs" id="drTabs">' +
+          [['days', L('Kunlik', 'По дням')], ['weeks', L('Haftalik', 'По неделям')], ['months', L('Oylik', 'По месяцам')], ['years', L('Yillik', 'По годам')]].map(function(p){
+            return '<button type="button" class="st-tab' + (per === p[0] ? ' active' : '') + '" data-d="' + p[0] + '">' + p[1] + '</button>';
+          }).join('') + '</div>' +
+        '<div id="drChart">' + daromadChart(dr, per) + '</div>' +
+        '<p class="note">' + L('Jami: ', 'Всего: ') + mkFmt(dr.total.sum) + ' · ' + L('ishni yopishda yozilgan narxlar asosida', 'по ценам, указанным при закрытии заказов') + '</p></div>';
+    }
+    function daromadOxiri(){
+      var chart = mainView.querySelector('#drChart .stats-chart');
+      if (chart) chart.scrollLeft = chart.scrollWidth;
+    }
+    function bindDaromad(dr){
+      daromadOxiri();
+      var tabs = mainView.querySelectorAll('#drTabs .st-tab');
+      tabs.forEach(function(btn){
+        btn.addEventListener('click', function(){
+          haptic('select');
+          tabs.forEach(function(b){ b.classList.toggle('active', b === btn); });
+          entry.dper = btn.getAttribute('data-d');
+          mainView.querySelector('#drChart').innerHTML = daromadChart(dr, entry.dper);
+          daromadOxiri();
+        });
+      });
+    }
+
     function renderStatsBody(res, per){
       var body = mainView.querySelector('#statsBody');
       var maxWd = Math.max.apply(null, (res.weekday_activity||[]).map(function(w){ return w.count||0; }).concat([1]));
 
-      body.innerHTML =
+      var dr = res.daromad;
+      body.innerHTML = (dr ? daromadHtml(dr) : '') +
         '<div class="stats-summary">' +
         '<div class="stat-card"><div class="stat-num">' + (res.total_jobs||0) + '</div><div class="stat-lbl">' + t().statsTotalJobs + '</div></div>' +
         '<div class="stat-card"><div class="stat-num">' + (res.overall_avg_rating ? ('⭐'+res.overall_avg_rating) : '—') + '</div><div class="stat-lbl">' + t().statsAvgRating + '</div></div>' +
@@ -2015,6 +2078,8 @@
               '<div class="sc-bar" style="height:' + h + 'px"></div>' +
               '<div class="sc-label">' + t().statsWeekdayShort[w.weekday] + '</div></div>';
           }).join('') + '</div></div>' : '');
+
+      if (dr) bindDaromad(dr);
 
       mainView.querySelectorAll('#statsTabs .st-tab').forEach(function(btn){
         btn.addEventListener('click', function(){
@@ -2875,10 +2940,10 @@
         '<div class="pf-btns"><button class="pf-cta pulse" id="pfLocEdit">📍 ' + L('Joylashuvni qo\'shish', 'Добавить местоположение') + '</button></div></div>';
     }
 
-    var todo = '';
+    var todo = '', full = '';
     var left = sc.items.filter(function(it){ return !it.done; });
     if (left.length === 0) {
-      todo = '<div class="pf-card pf-rise" style="--i:2"><div class="pf-full"><b>🏆</b><div>' +
+      full = '<div class="pf-card pf-rise" style="--i:2"><div class="pf-full"><b>🏆</b><div>' +
         L('Ajoyib! Profilingiz 100% to\'liq — mijozlar sizga ko\'proq ishonadi.', 'Отлично! Профиль заполнен на 100% — клиенты доверяют вам больше.') + '</div></div></div>';
     } else {
       todo = '<div class="pf-card pf-rise" style="--i:2"><h3>🚀 ' + L('Profilni kuchaytiring', 'Усильте профиль') + '</h3>' +
@@ -2897,7 +2962,7 @@
         ((x.kafolat_kun || 0) > 0 ? '<span>🛡️ ' + L('Kafolat', 'Гарантия') + ': ' + pfWarrLabel(x.kafolat_kun) + '</span>' : '') +
         '</div></div>';
     }
-    return hero + loc + todo + amen;
+    return { top: hero + loc + todo, info: full + amen };
   }
 
   function pfBindMasterTop(m){
@@ -8064,7 +8129,7 @@
 
   // Profil sahifasiga proshivka qatori va qisqa statistika
   function fwProfile(){
-    var actions = mainView.querySelector('.profile-actions'); if (!actions) return;
+    var actions = mainView.querySelector('.profile-actions:not(.pf-info-btn)'); if (!actions) return;
     var b = document.createElement('button'); b.className = 'row';
     b.innerHTML = '<span class="idx">💾</span><span class="lbl">' + L('Proshivkalarim va statistika', 'Мои прошивки и статистика') +
       '<small class="fw-sum" style="display:block;opacity:.65"></small></span><span class="chev">→</span>';
@@ -13502,6 +13567,12 @@
     try { history.replaceState(null, '', location.pathname); } catch(e){}
     if ((state.stack[state.stack.length - 1] || {}).view === 'oferta') return;
     push({ view:views[key], id:id, f:{} });
+  })();
+  (function(){
+    if (!mkQuery('verify')) return;
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    if ((state.stack[state.stack.length - 1] || {}).view === 'oferta') return;
+    lvInjectCss(); push({ view:'faceCapture', mode:'profile' });
   })();
   (function(){
     if (mkQuery('go') !== 'market') return;
