@@ -1125,7 +1125,7 @@
     if (entry.view === 'printerCodesBrand') return entry.brandName;
     if (entry.view === 'issue') return null; // shown as page title, keep crumb short
     if (entry.view === 'topishViloyat' || entry.view === 'orderViloyat') return t().menuTopish;
-    if (entry.view === 'topishTuman' || entry.view === 'topishXizmat' || entry.view === 'topishResults') return entry.viloyat;
+    if (entry.view === 'ustaYoq' || entry.view === 'topishTuman' || entry.view === 'topishXizmat' || entry.view === 'topishResults') return entry.viloyat;
     if (entry.view === 'orderXizmat' || entry.view === 'orderForm' || entry.view === 'orderConfirm') return entry.viloyat;
     if (entry.view === 'orderGate' || entry.view === 'orderSuccess') return t().menuOrder;
     if (entry.view === 'map') return L('Xarita','Карта');
@@ -1216,6 +1216,7 @@
       haptic('ok');
       localStorage.setItem(OFERTA_KEY, '1');
       state.stack = [{ view: 'mainMenu' }];
+      if (state.ofertadanKeyin) { state.stack.push({ view: state.ofertadanKeyin }); state.ofertadanKeyin = null; }
       render();
     });
     mainView.querySelector('#ofertaDecline').addEventListener('click', function(){
@@ -1230,6 +1231,88 @@
 
   // ================= USTAXONA TOPISH =================
 
+  // ── Hududlar: faol ustasi bor viloyat/tuman o'zi ochiladi ──
+  XT['В этой области ещё нет зарегистрированных мастеров.'] = { kk:'Бұл облыста әлі бірде-бір шебер тіркелмеген.', tg:'Дар ин вилоят ҳанӯз ягон усто сабти ном нашудааст.', ky:'Бул облуста азырынча бир да уста катталган эмес.', tk:'Bu welaýatda heniz hiç bir ussa hasaba alynmady.' };
+  XT['В этом районе ещё нет зарегистрированных мастеров.'] = { kk:'Бұл ауданда әлі бірде-бір шебер тіркелмеген.', tg:'Дар ин ноҳия ҳанӯз ягон усто сабти ном нашудааст.', ky:'Бул районда азырынча бир да уста катталган эмес.', tk:'Bu etrapda heniz hiç bir ussa hasaba alynmady.' };
+  XT['Отправьте приглашение знакомым мастерам, чтобы они зарегистрировались.'] = { kk:'Шеберлер тіркелуі үшін таныс шеберлерге жіберіңіз.', tg:'Барои он ки устоҳо сабти ном шаванд, ба устоҳои шиносатон фиристед.', ky:'Усталар катталышы үчүн тааныш усталарга жибериңиз.', tk:'Ussalar hasaba alynmagy üçin tanyş ussalara iberiň.' };
+  XT['Как только мастер зарегистрируется и пройдёт проверку, этот регион откроется автоматически.'] = { kk:'Шебер тіркеліп, расталғаннан кейін бұл аймақ автоматты түрде ашылады.', tg:'Пас аз он ки усто сабти ном шуда тасдиқ шавад, ин минтақа худкор кушода мешавад.', ky:'Уста катталып, тастыкталгандан кийин бул аймак автоматтык түрдө ачылат.', tk:'Ussa hasaba alnyp tassyklanandan soň bu sebit awtomatiki açylar.' };
+  XT['Отправить мастерам'] = { kk:'Шеберлерге жіберу', tg:'Ба устоҳо фиристодан', ky:'Усталарга жөнөтүү', tk:'Ussalara ibermek' };
+  XT['Искать по всей области'] = { kk:'Бүкіл облыс бойынша іздеу', tg:'Ҷустуҷӯ дар тамоми вилоят', ky:'Бүт облус боюнча издөө', tk:'Tutuş welaýat boýunça gözlemek' };
+  XT['нет мастеров'] = { kk:'шебер жоқ', tg:'усто нест', ky:'уста жок', tk:'ussa ýok' };
+  XT['мастеров'] = { kk:'шебер', tg:'усто', ky:'уста', tk:'ussa' };
+  XT['Приглашаем мастеров: зарегистрируйтесь в Online Ustaxona и получайте заказы.'] = { kk:'Шеберлерді шақырамыз: Online Ustaxona-ға тіркеліп, тапсырыс алыңыз.', tg:'Устоҳоро даъват мекунем: дар Online Ustaxona сабти ном шавед ва фармоиш гиред.', ky:'Усталарды чакырабыз: Online Ustaxona’га катталып, буйрутма алыңыз.', tk:'Ussalary çagyrýarys: Online Ustaxona-da hasaba alnyp, sargyt alyň.' };
+
+  var HUDUD = null;
+  function hududYukla(){
+    return apiGet('/api/public/hududlar').then(function(res){
+      if (!res || !res.ok) throw new Error('hududlar');
+      HUDUD = res;
+      return res;
+    });
+  }
+  function hududQator(nom, soni, i){
+    return '<button class="row" data-v="' + esc(nom) + '" data-n="' + soni + '" style="animation:view-in .2s ' + (Math.min(i,10)*0.03) + 's both' + (soni ? '' : ';opacity:.62') + '">' +
+      '<span class="idx">' + (soni ? '📍' : '➕') + '</span><span class="lbl">' + esc(nom) +
+      '<small style="display:block;font-size:11px;opacity:.7;margin-top:2px">' +
+      (soni ? soni + ' ' + L('ta usta','мастеров') : L("usta yo'q",'нет мастеров')) + '</small></span><span class="chev">→</span></button>';
+  }
+  function viloyatRoyxati(boxId, ochiqView){
+    hududYukla().then(function(res){
+      var box = mainView.querySelector('#' + boxId);
+      if (!box) return;
+      // ustasi bor viloyatlar yuqorida
+      var list = res.viloyatlar.slice().sort(function(a, b){ return (b.soni ? 1 : 0) - (a.soni ? 1 : 0); });
+      box.innerHTML = list.map(function(v, i){ return hududQator(v.nom, v.soni, i); }).join('');
+      box.querySelectorAll('[data-v]').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          haptic('select');
+          var v = btn.getAttribute('data-v');
+          push(Number(btn.getAttribute('data-n')) ? { view: ochiqView, viloyat: v } : { view:'ustaYoq', viloyat: v });
+        });
+      });
+    }).catch(function(){
+      var box = mainView.querySelector('#' + boxId);
+      if (box) box.innerHTML = '<div class="empty">' + t().orderErrGeneric + '</div>';
+    });
+  }
+  function taklifTugmalari(){
+    return '<button type="button" class="btn-primary" data-taklif="share" style="width:100%;padding:13px;border-radius:11px;margin-top:6px">📨 ' + L('Ustalarga yuborish','Отправить мастерам') + '</button>';
+  }
+  function taklifUla(root){
+    var btn = root.querySelector('[data-taklif="share"]');
+    if (!btn) return;
+    btn.addEventListener('click', function(){
+      haptic('select');
+      var yubor = function(res){
+        var link = res && res.taklif_link;
+        if (!link) return;
+        var text = L("Ustalarni taklif qilamiz: Online Ustaxona'da ro'yxatdan o'ting va buyurtma oling.",'Приглашаем мастеров: зарегистрируйтесь в Online Ustaxona и получайте заказы.');
+        var url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
+        if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
+      };
+      if (HUDUD) yubor(HUDUD); else hududYukla().then(yubor).catch(function(){ alert(t().orderErrGeneric); });
+    });
+  }
+  function renderUstaYoq(entry){
+    var vil = HUDUD && HUDUD.viloyatlar.filter(function(v){ return v.nom === entry.viloyat; })[0];
+    var butun = entry.tuman && vil && vil.soni;
+    mainView.innerHTML =
+      '<div class="view"><div class="detail-head"><h2>📍 ' + esc(entry.viloyat) + (entry.tuman ? ' · ' + esc(entry.tuman) : '') + '</h2></div>' +
+      '<div class="panel dashed" style="text-align:center">' +
+      '<div style="font-size:34px;line-height:1.4">🧑‍🔧</div>' +
+      '<p style="font-weight:700;margin:6px 0">' + (entry.tuman
+        ? L("Bu tumanda usta hali ro'yxatdan o'tmagan.",'В этом районе ещё нет зарегистрированных мастеров.')
+        : L("Bu viloyatda usta hali ro'yxatdan o'tmagan.",'В этой области ещё нет зарегистрированных мастеров.')) + '</p>' +
+      '<p class="note">' + L("Ustalar ro'yxatdan o'tishi uchun tanish ustalarga yuboring.",'Отправьте приглашение знакомым мастерам, чтобы они зарегистрировались.') + '</p>' +
+      '</div>' + taklifTugmalari() +
+      (butun ? '<button type="button" class="btn-ghost" id="uyButun" style="width:100%;padding:13px;border-radius:11px;margin-top:10px">' + L("Butun viloyat bo'yicha qidirish",'Искать по всей области') + '</button>' : '') +
+      '<p class="note">' + L("Usta ro'yxatdan o'tib tasdiqlanishi bilan bu hudud avtomatik ochiladi.",'Как только мастер зарегистрируется и пройдёт проверку, этот регион откроется автоматически.') + '</p>' +
+      '</div>';
+    taklifUla(mainView);
+    var b = mainView.querySelector('#uyButun');
+    if (b) b.addEventListener('click', function(){ haptic('select'); push({ view:'topishXizmat', viloyat: entry.viloyat, tuman: null }); });
+  }
+
   function renderTopishViloyat(){
     mainView.innerHTML = '<div class="view"><div class="list-title">🔍 ' + t().menuTopish +
       '<span class="tag">' + t().topishChooseViloyat + '</span></div>' +
@@ -1238,47 +1321,38 @@
       mainView.querySelector('#tvList').innerHTML = '<div class="empty">' + t().topishApiMissing + '</div>';
       return;
     }
-    apiGet('/api/public/topish/viloyatlar').then(function(res){
-      var list = (res && res.viloyatlar) || [];
-      var html = list.map(function(v, i){
-        return '<button class="row" data-v="' + esc(v) + '" style="animation:view-in .2s ' + (Math.min(i,10)*0.03) + 's both">' +
-          '<span class="idx">📍</span><span class="lbl">' + esc(v) + '</span><span class="chev">→</span></button>';
-      }).join('');
-      var listEl = mainView.querySelector('#tvList');
-      listEl.innerHTML = html || '<div class="empty">' + t().notFound + '</div>';
-      listEl.querySelectorAll('[data-v]').forEach(function(btn){
-        btn.addEventListener('click', function(){
-          haptic('select');
-          push({ view:'topishTuman', viloyat: btn.getAttribute('data-v') });
-        });
-      });
-    }).catch(function(){
-      mainView.querySelector('#tvList').innerHTML = '<div class="empty">' + t().orderErrGeneric + '</div>';
-    });
+    viloyatRoyxati('tvList', 'topishTuman');
   }
 
   function renderTopishTuman(entry){
     mainView.innerHTML = '<div class="view"><div class="list-title">📍 ' + esc(entry.viloyat) +
       '<span class="tag">' + t().topishChooseTuman + '</span></div>' +
       '<div class="list" id="ttList"><div class="empty">' + t().topishSearching + '</div></div></div>';
-    apiGet('/api/public/topish/tumanlar?viloyat=' + encodeURIComponent(entry.viloyat)).then(function(res){
-      var list = (res && res.tumanlar) || [];
-      var skipRow = '<button class="row" data-t="" style="border-color:var(--cyan-dim)">' +
-        '<span class="idx">✦</span><span class="lbl"><strong>' + t().topishSkipTuman + '</strong></span><span class="chev">→</span></button>';
-      var html = list.map(function(tm, i){
-        return '<button class="row" data-t="' + esc(tm) + '" style="animation:view-in .2s ' + (Math.min(i,10)*0.03) + 's both">' +
-          '<span class="idx">' + String(i+1).padStart(2,'0') + '</span><span class="lbl">' + esc(tm) + '</span><span class="chev">→</span></button>';
-      }).join('');
+    hududYukla().then(function(res){
       var listEl = mainView.querySelector('#ttList');
-      listEl.innerHTML = skipRow + html;
-      listEl.querySelectorAll('[data-t]').forEach(function(btn){
+      if (!listEl) return;
+      var vil = res.viloyatlar.filter(function(v){ return v.nom === entry.viloyat; })[0];
+      if (!vil || !vil.soni) {
+        state.stack[state.stack.length - 1] = { view:'ustaYoq', viloyat: entry.viloyat };
+        render();
+        return;
+      }
+      var skipRow = '<button class="row" data-v="" style="border-color:var(--cyan-dim)">' +
+        '<span class="idx">✦</span><span class="lbl"><strong>' + t().topishSkipTuman + '</strong></span><span class="chev">→</span></button>';
+      var list = vil.tumanlar.slice().sort(function(a, b){ return (b.soni ? 1 : 0) - (a.soni ? 1 : 0); });
+      listEl.innerHTML = skipRow + list.map(function(x, i){ return hududQator(x.nom, x.soni, i); }).join('');
+      listEl.querySelectorAll('[data-v]').forEach(function(btn){
         btn.addEventListener('click', function(){
           haptic('select');
-          push({ view:'topishXizmat', viloyat: entry.viloyat, tuman: btn.getAttribute('data-t') || null });
+          var tm = btn.getAttribute('data-v');
+          push(tm && !Number(btn.getAttribute('data-n'))
+            ? { view:'ustaYoq', viloyat: entry.viloyat, tuman: tm }
+            : { view:'topishXizmat', viloyat: entry.viloyat, tuman: tm || null });
         });
       });
     }).catch(function(){
-      mainView.querySelector('#ttList').innerHTML = '<div class="empty">' + t().orderErrGeneric + '</div>';
+      var listEl = mainView.querySelector('#ttList');
+      if (listEl) listEl.innerHTML = '<div class="empty">' + t().orderErrGeneric + '</div>';
     });
   }
 
@@ -1331,7 +1405,10 @@
         }
         var items = body.items || [];
         if (items.length === 0) {
-          box.innerHTML = '<div class="empty">😔 ' + t().topishNoResults + '</div>';
+          box.innerHTML = '<div class="empty">😔 ' + t().topishNoResults + '</div>' +
+            '<p class="note">' + L("Ustalar ro'yxatdan o'tishi uchun tanish ustalarga yuboring.",'Отправьте приглашение знакомым мастерам, чтобы они зарегистрировались.') + '</p>' +
+            taklifTugmalari();
+          taklifUla(box);
           return;
         }
         var header = '<div class="status-badge" style="margin-bottom:12px">' + t().topishFound(items.length) + '</div>';
@@ -1523,23 +1600,7 @@
     mainView.innerHTML = '<div class="view"><div class="list-title">📋 ' + t().menuOrder +
       '<span class="tag">' + t().orderChooseViloyat + '</span></div>' +
       '<div class="list" id="ovList"><div class="empty">' + t().topishSearching + '</div></div></div>';
-    apiGet('/api/public/order/viloyatlar').then(function(res){
-      var list = (res && res.viloyatlar) || [];
-      var html = list.map(function(v, i){
-        return '<button class="row" data-v="' + esc(v) + '" style="animation:view-in .2s ' + (Math.min(i,10)*0.03) + 's both">' +
-          '<span class="idx">📍</span><span class="lbl">' + esc(v) + '</span><span class="chev">→</span></button>';
-      }).join('');
-      var listEl = mainView.querySelector('#ovList');
-      listEl.innerHTML = html || '<div class="empty">' + t().notFound + '</div>';
-      listEl.querySelectorAll('[data-v]').forEach(function(btn){
-        btn.addEventListener('click', function(){
-          haptic('select');
-          push({ view:'orderXizmat', viloyat: btn.getAttribute('data-v') });
-        });
-      });
-    }).catch(function(){
-      mainView.querySelector('#ovList').innerHTML = '<div class="empty">' + t().orderErrGeneric + '</div>';
-    });
+    viloyatRoyxati('ovList', 'orderXizmat');
   }
 
   function renderOrderXizmat(entry){
@@ -10681,6 +10742,7 @@
     else if (entry.view === 'printerCodesBrand') renderPrinterCodesBrand(entry);
     else if (entry.view === 'issue') renderIssue(entry);
     else if (entry.view === 'topishViloyat') renderTopishViloyat(entry);
+    else if (entry.view === 'ustaYoq') renderUstaYoq(entry);
     else if (entry.view === 'topishTuman') renderTopishTuman(entry);
     else if (entry.view === 'topishXizmat') renderTopishXizmat(entry);
     else if (entry.view === 'topishResults') renderTopishResults(entry);
@@ -13573,6 +13635,13 @@
     try { history.replaceState(null, '', location.pathname); } catch(e){}
     if ((state.stack[state.stack.length - 1] || {}).view === 'oferta') return;
     lvInjectCss(); push({ view:'faceCapture', mode:'profile' });
+  })();
+  (function(){
+    // taklif qilingan usta: to'g'ridan-to'g'ri ro'yxatdan o'tishga
+    if (mkQuery('go') !== 'anketa') return;
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    if ((state.stack[state.stack.length - 1] || {}).view === 'oferta') { state.ofertadanKeyin = 'anketaGate'; return; }
+    push({ view:'anketaGate' });
   })();
   (function(){
     if (mkQuery('go') !== 'market') return;
