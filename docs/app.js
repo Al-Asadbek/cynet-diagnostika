@@ -1108,6 +1108,7 @@
     if (entry.view === 'mainMenu') return t().home;
     if (entry.view === 'hubUstaxona') return L('Ustaxona topish','Поиск мастерской');
     if (entry.view === 'hubProfil') return L('Profil','Профиль');
+    if (entry.view === 'maslahat') return L('Onlayn maslahat','Онлайн-консультация');
     if (entry.view === 'hubUskuna') return L('Uskunalarim','Моя техника');
     if (entry.view === 'home') return L('Online Diagnostika','Онлайн-диагностика');
     if (entry.view === 'category') {
@@ -6614,7 +6615,9 @@
         { pal:'g-teal', icon:'🗺️', title:L('Xarita','Карта'), sub:L('Yaqin atrofdagi ustalar','Мастера рядом'),
           brand:L('Xarita','Карта'), action:function(el){ pzOpen('map', el, function(){ push({ view:'map' }); }); } },
         { pal:'g-pink', icon:'📋', title:hubClean(t().menuOrder), sub:t().menuOrderSub,
-          brand:L('Buyurtma','Заказ'), action:function(el){ pzOpen('order', el, function(){ push({ view:'orderGate' }); }); } }
+          brand:L('Buyurtma','Заказ'), action:function(el){ pzOpen('order', el, function(){ push({ view:'orderGate' }); }); } },
+        { pal:'g-sky', wide:true, icon:'💬', title:L('Onlayn maslahat','Онлайн-консультация'), sub:L("Online Ustaxona mutaxassisidan chat yoki telefon orqali",'Чат или звонок со специалистом Online Ustaxona'),
+          brand:L('Maslahat','Консультация'), action:function(){ push({ view:'maslahat' }); } }
       ]
     };
     if (id === 'hubProfil') return {
@@ -6644,6 +6647,78 @@
       ]
     };
     return null;
+  }
+
+  // ── Pullik onlayn maslahat ──
+  function renderMaslahat(entry){
+    var head = '<div class="view"><div class="detail-head"><h2>💬 ' + L('Onlayn maslahat','Онлайн-консультация') + '</h2></div>';
+    mainView.innerHTML = head + '<div class="empty">' + L('Yuklanmoqda…','Загрузка…') + '</div></div>';
+    apiPost('/api/public/maslahat/info', { init_data: getInitData() }).then(function(res){
+      if (state.stack[state.stack.length - 1] !== entry) return;
+      var d = res.data;
+      if (!d || !d.ok) {
+        mainView.innerHTML = head + '<div class="empty">' + esc((d && d.error) || t().orderErrGeneric) + '</div></div>';
+        return;
+      }
+      maslahatForma(entry, d, head);
+    }).catch(function(){
+      if (state.stack[state.stack.length - 1] === entry) mainView.innerHTML = head + '<div class="empty">' + t().orderErrGeneric + '</div></div>';
+    });
+  }
+  function maslahatForma(entry, d, head){
+    var som = function(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " " + L("so'm",'сум'); };
+    var o = d.oxirgi;
+    var ochiq = o && (o.status === 'chek' || o.status === 'faol');
+    if (ochiq) {
+      mainView.innerHTML = head + '<div class="panel dashed" style="text-align:center"><div style="font-size:34px">' + (o.status === 'chek' ? '⏳' : '✅') + '</div><p style="font-weight:700">' +
+        (o.status === 'chek' ? L("Chekingiz tekshirilmoqda. Tasdiqlangach botdan xabar keladi.",'Чек проверяется. После подтверждения бот пришлёт сообщение.')
+          : (o.tur === 'chat' ? L("Suhbat ochiq. Botdagi chatga yozing.",'Чат открыт. Пишите в чат с ботом.')
+                              : L("To'lov tasdiqlandi. Mutaxassis sizga qo'ng'iroq qiladi.",'Оплата подтверждена. Специалист вам позвонит.'))) +
+        '</p></div>' + (o.status === 'faol' && o.tur === 'chat' && d.bot ? '<button type="button" class="btn-primary" id="msBot" style="width:100%;padding:13px;border-radius:11px">' + L('Botga o\'tish','Перейти в бот') + '</button>' : '') + '</div>';
+      var b = mainView.querySelector('#msBot');
+      if (b) b.addEventListener('click', function(){ if (tg && tg.openTelegramLink) { tg.openTelegramLink(d.bot); tg.close(); } else window.open(d.bot, '_blank'); });
+      return;
+    }
+    if (!d.karta) {
+      mainView.innerHTML = head + '<div class="empty">' + L('Maslahat xizmati tez orada ishga tushadi.','Консультации скоро заработают.') + '</div></div>';
+      return;
+    }
+    var tur = entry.tur || 'chat';
+    var inp = 'width:100%;box-sizing:border-box;padding:12px;border-radius:11px;border:1px solid var(--line, #333);background:transparent;color:inherit;font:inherit;margin:6px 0';
+    var turBtn = function(k, nom){ return '<button type="button" class="' + (tur === k ? 'btn-primary' : 'btn-ghost') + '" data-tur="' + k + '" style="flex:1;padding:13px 6px;border-radius:11px">' + nom + '<br><small>' + som(d.narx[k]) + '</small></button>'; };
+    mainView.innerHTML = head +
+      '<div style="display:flex;gap:8px">' + turBtn('chat', '💬 ' + L('Telegram chat','Чат в Telegram')) + turBtn('tel', '📞 ' + L('Telefon','Телефон')) + '</div>' +
+      '<label class="note" for="msTex">' + L('Texnika','Техника') + '</label>' +
+      '<input id="msTex" maxlength="100" placeholder="' + esc(L('Masalan: Samsung televizor','Например: телевизор Samsung')) + '" value="' + esc(entry.texnika || '') + '" style="' + inp + '">' +
+      '<label class="note" for="msSavol">' + L("Nima bo'ldi?",'Что случилось?') + '</label>' +
+      '<textarea id="msSavol" rows="4" maxlength="1000" placeholder="' + esc(L("Masalan: yonmayapti, qizil chiroq miltillayapti",'Например: не включается, мигает красный индикатор')) + '" style="' + inp + '">' + esc(entry.savol || '') + '</textarea>' +
+      (tur === 'tel' ? '<input id="msTel" type="tel" placeholder="+998 90 123 45 67" value="' + esc(entry.tel || '') + '" style="' + inp + '">' : '') +
+      '<div class="panel" style="text-align:center"><p class="note" style="margin:0">' + L("Shu kartaga o'tkazing",'Переведите на эту карту') + ':</p>' +
+      '<p id="msKarta" style="font-size:20px;font-weight:700;letter-spacing:1px;margin:6px 0;cursor:pointer">' + esc(String(d.karta).replace(/(\d{4})(?=\d)/g, '$1 ')) + ' ⧉</p>' +
+      '<p class="note" style="margin:0">' + esc(d.egasi) + ' · <strong>' + som(d.narx[tur]) + '</strong></p></div>' +
+      '<label class="btn-ghost" style="display:block;text-align:center;padding:13px;border-radius:11px;margin-top:10px">🧾 <span id="msChekNom">' + (entry.chek ? L('Chek tanlandi ✓','Чек выбран ✓') : L('Chek rasmini tanlash','Выбрать фото чека')) + '</span><input id="msChek" type="file" accept="image/*" style="display:none"></label>' +
+      '<button type="button" class="btn-primary" id="msYubor" style="width:100%;padding:14px;border-radius:11px;margin-top:10px">' + L('Yuborish','Отправить') + '</button>' +
+      '<p class="note" id="msXato"></p>' +
+      '<p class="note">' + L("Javobni Online Ustaxona mutaxassislari beradi. Telegramdagi suhbat " + d.soat + " soatdan keyin o'chib ketadi.", 'Отвечают специалисты Online Ustaxona. Переписка в Telegram удаляется через ' + d.soat + ' часа.') + '</p></div>';
+    var q = function(s){ return mainView.querySelector(s); };
+    var saqla = function(){ entry.texnika = q('#msTex').value; entry.savol = q('#msSavol').value; if (q('#msTel')) entry.tel = q('#msTel').value; };
+    mainView.querySelectorAll('[data-tur]').forEach(function(btn){
+      btn.addEventListener('click', function(){ haptic('select'); saqla(); entry.tur = btn.getAttribute('data-tur'); maslahatForma(entry, d, head); });
+    });
+    q('#msKarta').addEventListener('click', function(){ if (navigator.clipboard) navigator.clipboard.writeText(String(d.karta)).catch(function(){}); haptic('select'); });
+    q('#msChek').addEventListener('change', function(){
+      var f = this.files && this.files[0];
+      if (!f) return;
+      resizeImageToDataUrl(f).then(function(url){ entry.chek = url; q('#msXato').textContent = ''; q('#msChekNom').textContent = L('Chek tanlandi ✓','Чек выбран ✓'); })
+        .catch(function(){ q('#msXato').textContent = t().orderErrGeneric; });
+    });
+    q('#msYubor').addEventListener('click', function(){
+      var btn = this; saqla(); btn.disabled = true; q('#msXato').textContent = '';
+      apiPost('/api/public/maslahat/create', { init_data: getInitData(), tur: tur, texnika: entry.texnika, savol: entry.savol, telefon: entry.tel, image: entry.chek }).then(function(res){
+        if (res.data && res.data.ok) { entry.chek = null; entry.savol = ''; entry.texnika = ''; renderMaslahat(entry); return; }
+        btn.disabled = false; q('#msXato').textContent = (res.data && res.data.error) || t().orderErrGeneric;
+      }).catch(function(){ btn.disabled = false; q('#msXato').textContent = t().orderErrGeneric; });
+    });
   }
 
   function renderHub(entry){
@@ -10732,6 +10807,7 @@
     if (entry.view === 'oferta') renderOferta();
     else if (entry.view === 'mainMenu') renderMainMenu();
     else if (entry.view === 'hubUstaxona' || entry.view === 'hubProfil' || entry.view === 'hubUskuna') renderHub(entry);
+    else if (entry.view === 'maslahat') renderMaslahat(entry);
     else if (entry.view === 'home') renderHome();
     else if (entry.view === 'category') renderCategory(entry);
     else if (entry.view === 'printerType') renderPrinterType(entry);
